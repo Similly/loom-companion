@@ -84,13 +84,21 @@ struct Desk: View {
                         Image(systemName: recorder.recording ? "record.circle.fill" : "mic.fill").foregroundStyle(.red)
                     }
                 }
-                Button { studio.page = .device } label: {
+                Button {
+                    if bank.firmware == nil && !bank.busy {
+                        Task {
+                            await bank.connect()
+                            if bank.firmware == nil { studio.page = .device }
+                        }
+                    } else { studio.page = .device }
+                } label: {
                     HStack(spacing: 6) {
                         Circle().fill(bank.firmware == nil ? Color.secondary : Color.jade).frame(width: 7, height: 7)
-                        Text(bank.firmware == nil ? "OFFLINE" : "FM-1").mono(11)
+                        Text(bank.firmware == nil ? "FM-1 verbinden" : "FM-1").mono(11)
                     }.padding(9).background(.primary.opacity(0.07), in: Capsule())
-                }.foregroundStyle(.primary)
+                }.foregroundStyle(.primary).accessibilityLabel("FM-1")
                 Menu {
+                    Button("FM-1 & Samplebank") { studio.page = .device }
                     Picker("Anzeige", selection: $look) {
                         Text("System").tag(0)
                         Text("Hell").tag(1)
@@ -106,9 +114,14 @@ struct Desk: View {
                     ProgressView(value: bank.progress)
                 }.padding(.horizontal).padding(.bottom, 8)
             }
+            if [.live, .sequence, .mix].contains(studio.page) {
+                Transport(studio: studio, bank: bank)
+            }
             Group {
                 switch studio.page {
                 case .live: Live(studio: studio, bank: bank)
+                case .sequence: StepGrid(studio: studio)
+                case .mix: Mixer(studio: studio)
                 case .record: Capture(rec: recorder)
                 case .library: Library()
                 case .device: Hardware(bank: bank)
@@ -117,13 +130,20 @@ struct Desk: View {
             Divider()
             HStack(spacing: 0) {
                 tab(.live, "Pads", "square.grid.2x2.fill")
+                tab(.sequence, "Sequencer", "rectangle.grid.3x2.fill")
+                tab(.mix, "Mix", "slider.vertical.3")
                 tab(.record, "Aufnahme", "waveform")
                 tab(.library, "Takes", "square.stack.3d.up.fill")
-                tab(.device, "FM-1", "cable.connector")
             }.padding(.top, 8)
         }
         .background(Color.deck.ignoresSafeArea())
         .overlay { if studio.working { ProgressView().panel() } }
+        .onChange(of: studio.project.performance) { old, new in
+            if old.destination != new.destination || old.target != new.target || old.base != new.base { bank.releaseAll() }
+            studio.patternChanged()
+        }
+        .onChange(of: studio.routing) { _, open in if open { bank.releaseAll() } }
+        .sheet(isPresented: $studio.routing) { Routing(studio: studio, bank: bank) }
         .sheet(item: $studio.editor, onDismiss: { studio.player.silencePreview() }) { take in
             Editor(take: take).modifier(Message(studio: studio))
         }
@@ -151,6 +171,7 @@ struct Desk: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { event in
             if event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
+                bank.releaseAll()
                 recorder.stop()
                 studio.player.stop()
             }
@@ -158,6 +179,7 @@ struct Desk: View {
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { event in
             let reason = event.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
             if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                bank.releaseAll()
                 recorder.stop()
                 studio.player.stop()
                 studio.player.reconfigure()

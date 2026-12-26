@@ -16,7 +16,7 @@ private actor PadLoader {
 }
 
 @MainActor final class Studio: ObservableObject {
-    enum Page { case live, record, library, device }
+    enum Page { case live, sequence, mix, record, library, device }
     @Published var page = Page.live
     @Published var selected = 0
     @Published var editor: Take?
@@ -27,7 +27,10 @@ private actor PadLoader {
     @Published var playing: Int?
     @Published var bpm: Double?
     @Published var hits: [Int: Date] = [:]
-    @Published var follow = true { didSet { player.follow(follow) } }
+    @Published var waitingForDownbeat = false
+    @Published var gate = LoopGate.State.on
+    @Published var solos = Set<Int>() { didSet { player.set(project.performance, solos: solos) } }
+    @Published var routing = false
     @Published var importing = false
     @Published var working = false
     @Published var pending: Set<Int> = []
@@ -50,6 +53,8 @@ private actor PadLoader {
                 guard let self else { return }
                 switch update {
                 case let .step(step, tempo): self.playing = step; self.bpm = tempo
+                case .waitingForDownbeat(let waiting): self.waitingForDownbeat = waiting
+                case .gate(let state): self.gate = state
                 case .hit(let i): self.hits[i] = Date()
                 case .failure(let message): self.error = message
                 }
@@ -62,7 +67,7 @@ private actor PadLoader {
         }
         bank.player = player
         bank.failure = { [weak self] message in self?.error = message }
-        player.set(project.performance)
+        player.set(project.performance, solos: solos)
         refreshRoute()
         for i in 0..<16 where project.performance.pads[i].take != nil { reload(i) }
         if canSave && !FileManager.default.fileExists(atPath: StudioFiles.index.path) { starter() }
@@ -78,7 +83,7 @@ private actor PadLoader {
     }
 
     func patternChanged() {
-        player.set(project.performance)
+        player.set(project.performance, solos: solos)
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
@@ -108,7 +113,7 @@ private actor PadLoader {
     }
 
     func assign(_ take: Take?, to i: Int, slice: Int? = nil) {
-        if take == nil { project.performance.pads[i] = Pad() }
+        if take == nil { project.performance.clearPad(i); solos.remove(i) }
         project.performance.pads[i].take = take?.id
         project.performance.pads[i].slice = slice
         selected = i

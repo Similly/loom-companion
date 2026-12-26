@@ -64,7 +64,7 @@ struct Hardware: View {
                 }
             }
             DisclosureGroup("USB & Sync") {
-                Text("FM-1 per Datenkabel anschließen. Bei Lightning einen mit Strom versorgten Kameraadapter verwenden. Am FM-1 unter MIDI die CLOCK auf send stellen. Auf dem iPhone bei Pads die Clock aktivieren und am FM-1 PLAY drücken. Für direkte Pad-Trigger „MIDI → App“ auswählen und MIDI-Kanal und Startnote abgleichen. Mit LOOM-8 0.44-USB läuft der iPhone-Ton direkt über den Kopfhörerausgang des FM-1 (SETTINGS → USB RETURN).").font(.subheadline).padding(.top, 8)
+                Text("FM-1 per Datenkabel anschließen. Bei Lightning einen mit Strom versorgten Kameraadapter verwenden. Am FM-1 unter MIDI die CLOCK auf send stellen. Am iPhone unter Timing & MIDI „FM-1 automatisch“ wählen und am FM-1 PLAY drücken. Für direkte Pad-Trigger den MIDI-Eingang und die Startnote abgleichen. Mit LOOM-8 0.44-USB läuft der iPhone-Ton direkt über den Kopfhörerausgang des FM-1 (SETTINGS → USB RETURN).").font(.subheadline).padding(.top, 8)
             }
         }.panel()
     }

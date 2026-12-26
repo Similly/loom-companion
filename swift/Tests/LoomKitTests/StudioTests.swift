@@ -36,10 +36,10 @@ import Testing
         #expect(p.route(.note(channel: 2, number: 39, velocity: 127)) == nil)
         let hit = PerformanceEvent.note(channel: 8, number: 39, velocity: 127)
         #expect(p.route(hit) == nil)
-        p.mode = .sampler
-        #expect(p.route(hit) == 3)
+        p.inputEnabled = true
+        #expect(p.route(hit) == .sample(3))
         p.channel = 0
-        #expect(p.route(.note(channel: 2, number: 39, velocity: 127)) == 3)
+        #expect(p.route(.note(channel: 2, number: 39, velocity: 127)) == .sample(3))
         #expect(p.route(.note(channel: 2, number: 52, velocity: 127)) == nil)
     }
 
@@ -48,21 +48,61 @@ import Testing
         let old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(p)) as! [String: Any]
         let migrated = try JSONDecoder().decode(Performance.self, from: JSONSerialization.data(
             withJSONObject: old.filter { !["mode", "target", "velocity"].contains($0.key) }))
-        #expect(migrated.mode == .clock)
+        #expect(migrated.destination == .samples && !migrated.inputEnabled)
         #expect(p.output(0) == nil)
-        p.mode = .controller
+        p.destination = .hardware
         #expect(p.output(0)?.on == 0x209F2464)
         #expect(p.output(0)?.off == 0x208F2400)
         let hit = PerformanceEvent.note(channel: 3, number: 37, velocity: 40)
-        #expect(p.route(hit, selectedChannel: 3) == 1)
+        #expect(p.route(hit, selectedChannel: 3) == .feedback(1))
         #expect(p.route(hit, selectedChannel: 2) == nil)
         p.target = 3
-        #expect(p.route(hit) == 1)
+        #expect(p.route(hit) == .feedback(1))
         p.base = 112
         p.velocity = 127
         #expect(p.output(15)?.on == 0x20927F7F)
         #expect(p.output(16) == nil)
         #expect(try JSONDecoder().decode(Performance.self, from: JSONEncoder().encode(p)) == p)
+    }
+
+    @Test func independentRouting() throws {
+        var p = Performance()
+        p.inputEnabled = true
+        p.destination = .layer
+        p.base = 48
+        p.target = 3
+        #expect(p.destination.local && p.output(1)?.number == 49)
+        #expect(p.route(.note(channel: 8, number: 37, velocity: 50)) == .sample(1))
+        #expect(p.route(.note(channel: 3, number: 49, velocity: 50)) == .feedback(1))
+        p.destination = .hardware
+        #expect(p.route(.note(channel: 8, number: 37, velocity: 50)) == .sample(1))
+        let old = try JSONSerialization.data(withJSONObject: ["pads": [], "mode": "sampler", "tempo": 120, "base": 55])
+        let loaded = try JSONDecoder().decode(Performance.self, from: old)
+        #expect(loaded.inputEnabled && loaded.inputBase == 55 && loaded.destination == .samples)
+    }
+
+    @Test func banksAndReentry() throws {
+        var p = Performance()
+        p.length = 64
+        p.pads[0].steps = 1 << 63
+        p.select(1, copy: true)
+        #expect(p.pads[0].active(63))
+        p.pads[0].steps = 1
+        p = try JSONDecoder().decode(Performance.self, from: JSONEncoder().encode(p))
+        p.select(0)
+        #expect(p.pads[0].active(63))
+        p.clearPad(0)
+        p.select(1)
+        #expect(p.pads[0].steps == 0)
+        var gate = LoopGate()
+        gate.toggle(running: true)
+        let muted = gate.allows(0); #expect(!muted)
+        gate.toggle(running: true)
+        let queued = gate.allows(15), next = gate.allows(16); #expect(!queued && next)
+        var clock = BeatClock()
+        _ = clock.receive(.start, seconds: 0)
+        let steps = (0..<384).compactMap { clock.receive(.tick, seconds: Double($0)/48, length: 64) }
+        #expect(steps == Array(0...63))
     }
 
     @Test func editsTranslateToBank() {

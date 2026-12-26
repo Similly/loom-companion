@@ -75,7 +75,7 @@ import LoomMIDI
     func releaseAll() { for i in Array(held.keys) { release(i) } }
 
     func connect() async {
-        guard !busy else { return }
+        guard !busy, link == nil else { return }
         operation = "Suche LOOM-8"
         progress = 0
         defer { operation = nil }
@@ -90,6 +90,7 @@ import LoomMIDI
             link = found
             firmware = result.firmware ?? "LOOM-8"
             player?.resetTarget()
+            player?.connected()
             pipe.onPerformance { [weak player] events, time in player?.midi(events, host: time) }
             if firmware?.contains("-USB") == true {
                 try pipe.send([0xF0, 0x7D, 0x50, 0x44, 1, 0xF7])
