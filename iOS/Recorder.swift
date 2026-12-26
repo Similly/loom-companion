@@ -71,6 +71,9 @@ private final class Tape: @unchecked Sendable {
     private var engine: AVAudioEngine?
     private var tape: Tape?
     private var meter: Task<Void, Never>?
+    private var configObserver: NSObjectProtocol?
+    private var reconfigureTask: Task<Void, Never>?
+    private var preferredName: String?
     private let session = AVAudioSession.sharedInstance()
 
     func start(uid: String? = nil, record: Bool = false) async {
@@ -81,19 +84,34 @@ private final class Tape: @unchecked Sendable {
             failure?("Mikrofon in Einstellungen → Datenschutz & Sicherheit freigeben.")
             return
         }
-        stop()
+        reconfigureTask?.cancel()
+        reconfigureTask = nil
+        stop(resetSession: false)
         do {
             try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .mixWithOthers])
             try session.setActive(true)
             inputs = session.availableInputs ?? []
-            if let uid, let port = inputs.first(where: { $0.uid == uid }) { try session.setPreferredInput(port) }
+            if let uid, let port = inputs.first(where: { $0.uid == uid }) {
+                preferredName = port.portName
+                try session.setPreferredInput(port)
+            } else if uid != nil, let preferredName, let port = inputs.first(where: { $0.portName == preferredName }) {
+                try session.setPreferredInput(port)
+            } else if uid == nil {
+                preferredName = nil
+                try session.setPreferredInput(nil)
+            }
             let maximum = session.maximumInputNumberOfChannels
             if maximum > 1 { try? session.setPreferredInputNumberOfChannels(min(10, maximum)) }
             let next = AVAudioEngine()
             let node = next.inputNode
             let format = node.outputFormat(forBus: 0)
             guard format.channelCount > 0, format.sampleRate > 0 else { throw StudioError("Kein Audioeingang verfügbar.") }
-            input = session.currentRoute.inputs.first?.uid ?? ""
+            if let current = session.currentRoute.inputs.first {
+                input = current.uid
+                if preferredName == nil { preferredName = current.portName }
+            } else {
+                input = ""
+            }
             channels = Int(format.channelCount)
             rate = Int(format.sampleRate.rounded())
             if channel > channels { channel = 0 }
@@ -102,6 +120,11 @@ private final class Tape: @unchecked Sendable {
             engine = next
             tape = tap
             try next.start()
+            configObserver = NotificationCenter.default.addObserver(
+                forName: .AVAudioEngineConfigurationChange, object: next, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in self?.engineConfigurationChanged() }
+            }
             active = true
             if record { begin() }
             meter = Task { [weak self] in
@@ -112,12 +135,42 @@ private final class Tape: @unchecked Sendable {
                 }
             }
         } catch {
-            stop()
+            stop(resetSession: true)
             failure?(error.localizedDescription)
         }
     }
 
+    private func engineConfigurationChanged() {
+        guard active, !starting else { return }
+        if recording {
+            stop()
+            failure?("Audio-Route geändert. Die laufende Aufnahme wurde als Take gesichert.")
+            return
+        }
+        scheduleRestart(preferNewRoute: false)
+    }
+
+    func routeChanged(reason: UInt?) {
+        if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+            stop()
+        } else if reason == AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue, active, !recording, !starting {
+            scheduleRestart(preferNewRoute: true)
+        }
+    }
+
+    private func scheduleRestart(preferNewRoute: Bool) {
+        reconfigureTask?.cancel()
+        let keepUID = preferNewRoute ? nil : (input.isEmpty ? nil : input)
+        reconfigureTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(120))
+            guard let self, !Task.isCancelled, self.active, !self.recording, !self.starting else { return }
+            self.reconfigureTask = nil
+            await self.start(uid: keepUID)
+        }
+    }
+
     private func update() {
+        if starting || reconfigureTask != nil { return }
         guard engine?.isRunning == true, let tape else {
             stop()
             failure?("Audioeingang getrennt. Bitte Eingang erneut aktivieren.")
@@ -144,7 +197,15 @@ private final class Tape: @unchecked Sendable {
         if let tape { captured?(tape.grab(seconds), rate) }
     }
 
-    func stop() {
+    func stop(resetSession: Bool = true) {
+        if resetSession {
+            reconfigureTask?.cancel()
+            reconfigureTask = nil
+        }
+        if let configObserver {
+            NotificationCenter.default.removeObserver(configObserver)
+            self.configObserver = nil
+        }
         meter?.cancel()
         engine?.stop()
         engine?.inputNode.removeTap(onBus: 0)
@@ -154,6 +215,8 @@ private final class Tape: @unchecked Sendable {
         active = false
         peak = 0
         available = 0
-        if session.category == .playAndRecord { try? session.setCategory(.playback, options: [.mixWithOthers]) }
+        if resetSession && session.category == .playAndRecord {
+            try? session.setCategory(.playback, options: [.mixWithOthers])
+        }
     }
 }

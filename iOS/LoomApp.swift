@@ -159,7 +159,11 @@ struct Desk: View {
             if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
                 recorder.stop()
                 studio.player.stop()
+                studio.player.reconfigure()
+            } else {
+                recorder.routeChanged(reason: reason)
             }
+            studio.refreshRoute()
         }
     }
 

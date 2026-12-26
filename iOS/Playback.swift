@@ -22,6 +22,8 @@ final class Playback: @unchecked Sendable {
     private var step = 0
     private var lastTick = 0.0
     private var following = true
+    private var needsReconnect = false
+    private var configObserver: NSObjectProtocol?
     var report: ((Update) -> Void)?
 
     init() {
@@ -30,6 +32,15 @@ final class Playback: @unchecked Sendable {
             engine.connect(node, to: engine.mainMixerNode, format: Self.format)
         }
         engine.mainMixerNode.outputVolume = 0.8
+        configObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self] _ in
+            self?.reconfigure()
+        }
+    }
+
+    deinit {
+        if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
     }
 
     static func buffer(_ samples: ArraySlice<Float>, rate: Int) throws -> AVAudioPCMBuffer {
@@ -77,8 +88,8 @@ final class Playback: @unchecked Sendable {
         }
     }
 
-    private func prepare() {
-        guard !engine.isRunning else { return }
+    private func prepare(silent: Bool = false) {
+        if engine.isRunning && !needsReconnect { return }
         do {
             let session = AVAudioSession.sharedInstance()
             if session.category != .playAndRecord && session.category != .playback {
@@ -86,8 +97,33 @@ final class Playback: @unchecked Sendable {
             }
             try? session.setPreferredIOBufferDuration(0.005)
             try session.setActive(true)
-            try engine.start()
-        } catch { report?(.failure(error.localizedDescription)) }
+            if needsReconnect {
+                engine.stop()
+                nodes.forEach { $0.stop() }
+                let out = engine.outputNode.inputFormat(forBus: 0)
+                if out.channelCount > 0 && out.sampleRate > 0 {
+                    engine.connect(engine.mainMixerNode, to: engine.outputNode, format: out)
+                }
+                for node in nodes {
+                    engine.connect(node, to: engine.mainMixerNode, format: Self.format)
+                }
+                engine.mainMixerNode.outputVolume = 0.8
+                needsReconnect = false
+            }
+            if !engine.isRunning { try engine.start() }
+        } catch {
+            needsReconnect = true
+            if !silent { report?(.failure(error.localizedDescription)) }
+        }
+    }
+
+    func reconfigure() {
+        queue.async { [self] in
+            engine.stop()
+            nodes.forEach { $0.stop() }
+            needsReconnect = true
+            if local != nil || clock.running { prepare(silent: true) }
+        }
     }
 
     private func play(_ i: Int, velocity: Int = 127, time: UInt64 = 0) {

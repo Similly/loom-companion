@@ -31,6 +31,7 @@ private actor PadLoader {
     @Published var importing = false
     @Published var working = false
     @Published var pending: Set<Int> = []
+    @Published var outputRoute = ""
     let player = Playback()
     let recorder = Recorder()
     let bank = DeviceBank()
@@ -62,8 +63,13 @@ private actor PadLoader {
         bank.player = player
         bank.failure = { [weak self] message in self?.error = message }
         player.set(project.performance)
+        refreshRoute()
         for i in 0..<16 where project.performance.pads[i].take != nil { reload(i) }
         if canSave && !FileManager.default.fileExists(atPath: StudioFiles.index.path) { starter() }
+    }
+
+    func refreshRoute() {
+        outputRoute = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portName).joined(separator: ", ")
     }
 
     func save() {

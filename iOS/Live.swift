@@ -47,6 +47,10 @@ struct Live: View {
                     Section("Lokaler Takt") {
                         Stepper("\(pattern.tempo) BPM", value: $studio.project.performance.tempo, in: 40...260)
                     }
+                    Section("Audio über USB") {
+                        LabeledContent("Ausgang", value: studio.outputRoute.isEmpty ? "System" : studio.outputRoute)
+                        Text("Mit LOOM-8 0.44-USB gibt der FM-1 den iPhone-Ton direkt am Kopfhörerausgang aus. Pegel am FM-1 unter GLO → SEL → SETTINGS → USB RETURN regeln (BT AUDIO auf off).").font(.footnote)
+                    }
                 }.navigationTitle("Timing & MIDI").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Fertig") { setup = false } }
                     .onChange(of: pattern.channel) { _, _ in studio.patternChanged() }
