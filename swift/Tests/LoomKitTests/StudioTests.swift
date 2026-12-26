@@ -34,9 +34,35 @@ import Testing
         #expect(back.pads[3].active(0) && back.pads[3].active(15))
         #expect(!back.pads[3].active(7))
         #expect(p.route(.note(channel: 2, number: 39, velocity: 127)) == nil)
+        let hit = PerformanceEvent.note(channel: 8, number: 39, velocity: 127)
+        #expect(p.route(hit) == nil)
+        p.mode = .sampler
+        #expect(p.route(hit) == 3)
         p.channel = 0
         #expect(p.route(.note(channel: 2, number: 39, velocity: 127)) == 3)
         #expect(p.route(.note(channel: 2, number: 52, velocity: 127)) == nil)
+    }
+
+    @Test func controllerAndMigration() throws {
+        var p = Performance()
+        let old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(p)) as! [String: Any]
+        let migrated = try JSONDecoder().decode(Performance.self, from: JSONSerialization.data(
+            withJSONObject: old.filter { !["mode", "target", "velocity"].contains($0.key) }))
+        #expect(migrated.mode == .clock)
+        #expect(p.output(0) == nil)
+        p.mode = .controller
+        #expect(p.output(0)?.on == 0x209F2464)
+        #expect(p.output(0)?.off == 0x208F2400)
+        let hit = PerformanceEvent.note(channel: 3, number: 37, velocity: 40)
+        #expect(p.route(hit, selectedChannel: 3) == 1)
+        #expect(p.route(hit, selectedChannel: 2) == nil)
+        p.target = 3
+        #expect(p.route(hit) == 1)
+        p.base = 112
+        p.velocity = 127
+        #expect(p.output(15)?.on == 0x20927F7F)
+        #expect(p.output(16) == nil)
+        #expect(try JSONDecoder().decode(Performance.self, from: JSONEncoder().encode(p)) == p)
     }
 
     @Test func editsTranslateToBank() {

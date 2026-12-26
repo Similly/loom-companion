@@ -52,6 +52,28 @@ import LoomMIDI
         } catch { failure?(error.localizedDescription) }
     }
 
+    // Keep the original pitch and destination until release, even if the UI changes.
+    private var held = [Int: PadNote]()
+
+    func press(_ index: Int, pattern: Performance) {
+        guard !busy, held[index] == nil, let note = pattern.output(index),
+              let pipe = link?.transport as? CoreMIDITransport else { return }
+        do {
+            try pipe.send(note, down: true)
+            held[index] = note
+        } catch { failure?(String(describing: error)) }
+    }
+
+    func release(_ index: Int) {
+        guard let note = held[index], let pipe = link?.transport as? CoreMIDITransport else { return }
+        do {
+            try pipe.send(note, down: false)
+            held[index] = nil
+        } catch { failure?(String(describing: error)) }
+    }
+
+    func releaseAll() { for i in Array(held.keys) { release(i) } }
+
     func connect() async {
         guard !busy else { return }
         operation = "Suche LOOM-8"
@@ -67,12 +89,19 @@ import LoomMIDI
             }
             link = found
             firmware = result.firmware ?? "LOOM-8"
+            player?.resetTarget()
             pipe.onPerformance { [weak player] events, time in player?.midi(events, host: time) }
+            if firmware?.contains("-USB") == true {
+                try pipe.send([0xF0, 0x7D, 0x50, 0x44, 1, 0xF7])
+            }
             status = "USB-MIDI verbunden"
         } catch { failure?(String(describing: error)) }
     }
 
     func disconnect() {
+        releaseAll()
+        held.removeAll()
+        player?.resetTarget()
         (link?.transport as? CoreMIDITransport)?.onPerformance(nil)
         link?.close()
         link = nil

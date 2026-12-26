@@ -22,6 +22,8 @@ final class Playback: @unchecked Sendable {
     private var step = 0
     private var lastTick = 0.0
     private var following = true
+    private var selectedChannel: Int?
+    func resetTarget() { queue.async { self.selectedChannel = nil } }
     private var needsReconnect = false
     private var configObserver: NSObjectProtocol?
     var report: ((Update) -> Void)?
@@ -136,7 +138,7 @@ final class Playback: @unchecked Sendable {
         let when = time > mach_absolute_time() ? AVAudioTime(hostTime: time) : nil
         node.scheduleBuffer(buffer, at: when, options: .interrupts)
         if !node.isPlaying { node.play() }
-        if i < 16 { report?(.hit(i)) }
+        if i < 16 && pattern.mode != .controller { report?(.hit(i)) }
     }
 
     func trigger(_ index: Int) { queue.async { self.play(index) } }
@@ -180,8 +182,14 @@ final class Playback: @unchecked Sendable {
         queue.async { [self] in
             let time = AVAudioTime.seconds(forHostTime: host == 0 ? mach_absolute_time() : host)
             for event in events {
-                if case let .note(_, _, velocity) = event, let i = pattern.route(event) {
-                    play(i, velocity: velocity, time: host)
+                if case let .selectedChannel(channel) = event {
+                    selectedChannel = channel
+                    continue
+                }
+                if case let .note(_, _, velocity) = event {
+                    guard let i = pattern.route(event, selectedChannel: selectedChannel) else { continue }
+                    if pattern.mode == .controller { report?(.hit(i)) }
+                    else { play(i, velocity: velocity, time: host) }
                     continue
                 }
                 guard following else { continue }

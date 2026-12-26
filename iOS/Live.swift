@@ -15,10 +15,11 @@ struct Live: View {
             ScrollView {
                 VStack(spacing: 14) {
                     transport
+                    routing
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                         ForEach(0..<16, id: \.self) { i in
                             let index = (3 - i/4) * 4 + i%4
-                            PadView(index: index, studio: studio, height: min(112, max(62, (proxy.size.height - 335) / 4)))
+                            PadView(index: index, studio: studio, height: min(102, max(64, (proxy.size.height - 393) / 4)))
                         }
                     }
                     sequencer
@@ -29,20 +30,48 @@ struct Live: View {
                     .frame(maxWidth: .infinity)
             }.scrollBounceBehavior(.basedOnSize)
         }
-        .onChange(of: studio.project.performance.pads) { _, _ in studio.patternChanged() }
-        .onChange(of: pattern.tempo) { _, _ in studio.patternChanged() }
+        .onDisappear { bank.releaseAll() }
+        .onChange(of: pattern) { old, new in
+            if old.mode != new.mode || old.target != new.target || old.base != new.base { bank.releaseAll() }
+            studio.patternChanged()
+        }
+        .onChange(of: setup) { _, open in if open { bank.releaseAll() } }
         .sheet(isPresented: $setup) {
             NavigationStack {
                 Form {
                     Section("FM-1 → iPhone") {
                         Toggle("MIDI Clock folgen", isOn: $studio.follow)
-                        Picker("MIDI-Kanal", selection: $studio.project.performance.channel) {
-                            Text("Alle").tag(0)
-                            ForEach(1...16, id: \.self) { Text("\($0)").tag($0) }
+                        Text("CLOCK am FM-1 auf send stellen. Der lokale Sequenzer bleibt in allen Modi aktiv.").font(.footnote)
+                    }
+                    if pattern.mode == .sampler {
+                        Section("FM-1 MIDI → App-Samples") {
+                            Picker("Eingang", selection: $studio.project.performance.channel) {
+                                Text("Alle").tag(0)
+                                ForEach(1...16, id: \.self) { Text("Kanal \($0)").tag($0) }
+                            }
+                            Text("Tipp für Spur 8 · Engine midi und Kanal 8 am FM-1 wählen.").font(.footnote)
                         }
-                        Stepper("Pad 01 · \(SampleNames.noteName(pattern.base)) (\(pattern.base))",
-                                value: $studio.project.performance.base, in: 0...112)
-                        Text("Am FM-1 CLOCK auf send stellen und PLAY drücken. Für direkte Pad-Trigger die MIDI-Engine auf denselben Kanal legen. Die 16 Pads folgen aufeinander ab der Startnote.").font(.footnote)
+                    }
+                    if pattern.mode == .controller {
+                        Section("App-Pads → FM-1 Track") {
+                            Picker("Ziel", selection: $studio.project.performance.target) {
+                                Text("Aktive FM-1-Spur").tag(16)
+                                ForEach(1...8, id: \.self) { Text("Track \($0)").tag($0) }
+                            }
+                            Stepper("Velocity · \(pattern.velocity)", value: $studio.project.performance.velocity, in: 1...127)
+                            Text("Aktiv nutzt Kanal 16 mit OTHER CHANNELS auf play selected. Track 1–8 nutzt die Standardkanäle 1–8.").font(.footnote)
+                        }
+                    }
+                    if pattern.mode != .clock {
+                        Section("Notenbereich") {
+                            Stepper("Pad 01 · \(SampleNames.noteName(pattern.base)) (\(pattern.base))",
+                                    value: $studio.project.performance.base, in: 0...112)
+                            HStack {
+                                Button("− Oktave") { studio.project.performance.base -= 12 }.disabled(pattern.base < 12)
+                                Spacer()
+                                Button("+ Oktave") { studio.project.performance.base += 12 }.disabled(pattern.base > 100)
+                            }.buttonStyle(.borderless)
+                        }
                     }
                     Section("Lokaler Takt") {
                         Stepper("\(pattern.tempo) BPM", value: $studio.project.performance.tempo, in: 40...260)
@@ -53,9 +82,38 @@ struct Live: View {
                     }
                 }.navigationTitle("Timing & MIDI").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Fertig") { setup = false } }
-                    .onChange(of: pattern.channel) { _, _ in studio.patternChanged() }
-                    .onChange(of: pattern.base) { _, _ in studio.patternChanged() }
             }.presentationDetents([.medium, .large])
+        }
+    }
+
+    private var routing: some View {
+        VStack(spacing: 6) {
+            Picker("Performance-Modus", selection: $studio.project.performance.mode) {
+                Text("Nur Clock").tag(PerformanceMode.clock)
+                Text("MIDI → App").tag(PerformanceMode.sampler)
+                Text("App → FM-1").tag(PerformanceMode.controller)
+            }.pickerStyle(.segmented)
+            if pattern.mode == .controller && bank.firmware == nil {
+                HStack {
+                    Button("FM-1 verbinden") { Task { await bank.connect() } }.disabled(bank.busy)
+                    Button("Ziel & Noten") { setup = true }
+                }.font(.caption.bold())
+            } else {
+                Button { setup = true } label: {
+                    Text(routingLabel).font(.caption.weight(.medium))
+                    Image(systemName: "chevron.down").font(.caption2)
+                }.foregroundStyle(Color.jade)
+            }
+        }
+    }
+
+    private var routingLabel: String {
+        switch pattern.mode {
+        case .clock: return "Nur Clock · App-Samples"
+        case .sampler: return "FM-1 MIDI → App-Samples · " + (pattern.channel == 0 ? "Alle" : "Kanal \(pattern.channel)")
+        case .controller:
+            let target = pattern.target == 16 ? "Aktive FM-1-Spur" : "Track \(pattern.target)"
+            return "Pads → \(target) · Velocity \(pattern.velocity)"
         }
     }
 
@@ -82,7 +140,7 @@ struct Live: View {
                 HStack {
                     VStack(alignment: .trailing, spacing: 4) {
                         Text(sync ? "FM-1 SYNC" : "INTERN").mono(12).foregroundStyle(sync ? Color.jade : .primary)
-                        Text(pattern.channel == 0 ? "CH ALL" : "CH \(pattern.channel)  ·  \(SampleNames.noteName(pattern.base))").mono(11).foregroundStyle(.secondary)
+                        Text(pattern.mode == .clock ? "APP-SAMPLES" : "\(SampleNames.noteName(pattern.base)) – \(SampleNames.noteName(pattern.base + 15))").mono(11).foregroundStyle(.secondary)
                     }
                     Image(systemName: "slider.horizontal.3")
                 }
@@ -93,7 +151,13 @@ struct Live: View {
     private var sequencer: some View {
         VStack(spacing: 12) {
             HStack {
-                Text(String(format: "%02d", studio.selected + 1)).mono(14).foregroundStyle(Color.ember)
+                Menu {
+                    ForEach(0..<16, id: \.self) { i in
+                        Button("\(i + 1) · \(studio.take(for: i)?.name ?? "Leer")") { studio.selected = i }
+                    }
+                } label: {
+                    Text(String(format: "%02d ▾", studio.selected + 1)).mono(14).foregroundStyle(Color.ember)
+                }.accessibilityLabel("Lokales Sample auswählen")
                 Button { studio.assignPad = studio.selected } label: {
                     HStack { Text(studio.take(for: studio.selected)?.name ?? "Belegen").font(.headline).lineLimit(1)
                         Image(systemName: "chevron.down").font(.caption) }
@@ -106,7 +170,7 @@ struct Live: View {
                     .frame(maxWidth: 102).accessibilityLabel("Pegel")
             }
             HStack {
-                Caption("Steps  /  16")
+                Caption("App-Steps  /  16")
                 Spacer()
                 Button("Leeren") { studio.project.performance.pads[studio.selected].steps = 0 }
                     .font(.caption).disabled(pad.steps == 0)
@@ -135,6 +199,8 @@ struct PadView: View {
     @State private var pressed = false
 
     var body: some View {
+        let pattern = studio.project.performance
+        let controller = pattern.mode == .controller
         let take = studio.take(for: index)
         let selected = studio.selected == index
         let pad = studio.project.performance.pads[index]
@@ -143,27 +209,44 @@ struct PadView: View {
             HStack {
                 Text(String(format: "%02d", index+1)).mono(12)
                 Spacer()
-                if studio.pending.contains(index) { ProgressView().controlSize(.mini) }
+                if controller { Image(systemName: "pianokeys").font(.caption) }
+                else if studio.pending.contains(index) { ProgressView().controlSize(.mini) }
                 else if pad.muted { Image(systemName: "speaker.slash.fill").font(.caption) }
                 else if take == nil { Image(systemName: "plus").font(.caption) }
                 else { Circle().fill(tint).frame(width: 6, height: 6) }
-            }.foregroundStyle(flash ? Color.black : .secondary)
+            }.foregroundStyle((flash || (controller && pressed)) ? Color.black : .secondary)
             Spacer(minLength: 0)
-            if let take {
+            if controller {
+                Text(SampleNames.noteName(pattern.base + index)).font(.headline)
+                Text("MIDI \(pattern.base + index)").mono(10)
+            } else if let take {
                 Text(take.name).font(.system(size: 15, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.72)
                 Text(pad.slice.map { "SL \($0+1)" } ?? SampleNames.noteName(studio.project.performance.base + index))
                     .mono(10).opacity(0.7)
             }
         }.padding(10).frame(maxWidth: .infinity).frame(height: height)
-            .foregroundStyle(flash ? Color.black : Color.primary)
-            .background(flash ? tint : take == nil ? Color.panel : tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
+            .foregroundStyle((flash || (controller && pressed)) ? Color.black : Color.primary)
+            .background((flash || (controller && pressed)) ? tint : take == nil && !controller ? Color.panel : tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
             .overlay { RoundedRectangle(cornerRadius: 14).stroke(selected ? tint : .primary.opacity(0.07), lineWidth: selected ? 2 : 1) }
             .contentShape(Rectangle())
-            .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 18) { studio.assignPad = index } onPressingChanged: { down in
+            .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 18) {
+                if !controller { studio.assignPad = index }
+            } onPressingChanged: { down in
+                guard !controller else { return }
                 if down && !pressed && take != nil { studio.selected = index; studio.player.trigger(index) }
                 pressed = down
             }
-            .onTapGesture { if take == nil { studio.assignPad = index } }
+            .onChange(of: controller) { _, _ in pressed = false; flash = false }
+            .onTapGesture { if !controller && take == nil { studio.assignPad = index } }
+            .overlay {
+                if controller {
+                    MIDIKey { down in
+                        pressed = down
+                        if down { studio.bank.press(index, pattern: pattern) }
+                        else { studio.bank.release(index) }
+                    }.allowsHitTesting(studio.bank.firmware != nil)
+                }
+            }
             .task(id: studio.hits[index]) {
                 guard let date = studio.hits[index], date.timeIntervalSinceNow > -0.15 else { return }
                 flash = true
@@ -173,9 +256,40 @@ struct PadView: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("pad-\(index)")
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { if take == nil { studio.assignPad = index } else { studio.selected = index; studio.player.trigger(index) } }
+            .accessibilityAction {
+                if controller {
+                    studio.bank.press(index, pattern: pattern)
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(180))
+                        studio.bank.release(index)
+                    }
+                } else if take == nil { studio.assignPad = index }
+                else { studio.selected = index; studio.player.trigger(index) }
+            }
             .accessibilityAction(named: "Belegen") { studio.assignPad = index }
     }
+}
+
+private struct MIDIKey: UIViewRepresentable {
+    let change: (Bool) -> Void
+    final class Key: UIControl {
+        var change: ((Bool) -> Void)?
+        private var down = false
+        func update(_ next: Bool) {
+            guard next != down else { return }
+            down = next
+            change?(next)
+        }
+        override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+            update(true)
+            return true
+        }
+        override func endTracking(_ touch: UITouch?, with event: UIEvent?) { update(false) }
+        override func cancelTracking(with event: UIEvent?) { update(false) }
+    }
+    func makeUIView(context: Context) -> Key { Key() }
+    func updateUIView(_ view: Key, context: Context) { view.change = change }
+    static func dismantleUIView(_ view: Key, coordinator: ()) { view.update(false) }
 }
 
 struct Assign: View {

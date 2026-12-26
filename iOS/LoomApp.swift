@@ -146,6 +146,7 @@ struct Desk: View {
             UIApplication.shared.isIdleTimerDisabled = busy
         }
         .onChange(of: phase) { _, next in
+            if next != .active { bank.releaseAll() }
             if next == .background { recorder.stop(); studio.player.stop(); studio.save() }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { event in

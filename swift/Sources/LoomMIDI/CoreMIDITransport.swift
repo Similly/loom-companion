@@ -130,7 +130,10 @@ public final class CoreMIDITransport: SysExTransport, @unchecked Sendable {
         let callback = live
         lock.unlock()
         if let callback {
-            let events = PerformanceEvent.decode(words)
+            var events = PerformanceEvent.decode(words)
+            for msg in msgs where msg.count == 7 && msg.starts(with: [0xF0, 0x7D, 0x50, 0x44, 2]) && msg[5] <= 16 {
+                events.insert(.selectedChannel(Int(msg[5])), at: 0)
+            }
             if !events.isEmpty { callback(events, timestamp) }
         }
         if let h { for m in msgs { h(m) } }
@@ -143,7 +146,14 @@ public final class CoreMIDITransport: SysExTransport, @unchecked Sendable {
     }
 
     public func send(_ message: [UInt8]) throws {
-        let words = try UMPSysEx.words(message)
+        try sendWords(UMPSysEx.words(message))
+    }
+
+    public func send(_ note: PadNote, down: Bool) throws {
+        try sendWords([down ? note.on : note.off])
+    }
+
+    private func sendWords(_ words: [UInt32]) throws {
         let size = 1024 + words.count * 8
         let raw = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 8)
         defer { raw.deallocate() }
