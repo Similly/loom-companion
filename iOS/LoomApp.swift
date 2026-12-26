@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: MPL-2.0
+import SwiftUI
+import LoomKit
+import UniformTypeIdentifiers
+import AVFoundation
+
+extension Color {
+    static let ember = Color(red: 1, green: 0.49, blue: 0.27)
+    static let jade = Color(red: 0.33, green: 0.78, blue: 0.65)
+    static let deck = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 0.075, alpha: 1) : UIColor(white: 0.946, alpha: 1)
+    })
+    static let panel = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 0.132, alpha: 1) : .white
+    })
+}
+
+extension View {
+    func panel() -> some View {
+        padding(14).background(Color.panel, in: RoundedRectangle(cornerRadius: 18))
+    }
+    func mono(_ size: CGFloat = 12) -> some View {
+        font(.system(size: size, weight: .semibold, design: .monospaced))
+    }
+    func action(_ color: Color = .ember) -> some View {
+        font(.headline).frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(.black).background(color, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+struct Caption: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+    var body: some View {
+        Text(title.uppercased()).mono(11).tracking(1.35).foregroundStyle(.secondary)
+    }
+}
+
+struct Share: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+struct Message: ViewModifier {
+    @ObservedObject var studio: Studio
+    func body(content: Content) -> some View {
+        content.alert("LOOM-8", isPresented: Binding(get: { studio.error != nil }, set: { if !$0 { studio.error = nil } })) {
+            Button("OK") { studio.error = nil }
+        } message: { Text(studio.error ?? "") }
+    }
+}
+
+@main struct LoomApp: App {
+    @StateObject private var studio = Studio()
+    @AppStorage("look") var look = 2
+    var body: some Scene {
+        WindowGroup {
+            Desk(studio: studio, bank: studio.bank, recorder: studio.recorder)
+                .environmentObject(studio)
+                .tint(.ember)
+                .preferredColorScheme(look == 0 ? nil : look == 1 ? .light : .dark)
+        }
+    }
+}
+
+struct Desk: View {
+    @ObservedObject var studio: Studio
+    @ObservedObject var bank: DeviceBank
+    @ObservedObject var recorder: Recorder
+    @Environment(\.scenePhase) var phase
+    @AppStorage("look") var look = 2
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "waveform").font(.title2.bold()).foregroundStyle(Color.ember)
+                Text("LOOM-8").font(.system(size: 22, weight: .black, design: .rounded)).tracking(1)
+                Spacer()
+                if recorder.active {
+                    Button { studio.page = .record } label: {
+                        Image(systemName: recorder.recording ? "record.circle.fill" : "mic.fill").foregroundStyle(.red)
+                    }
+                }
+                Button { studio.page = .device } label: {
+                    HStack(spacing: 6) {
+                        Circle().fill(bank.firmware == nil ? Color.secondary : Color.jade).frame(width: 7, height: 7)
+                        Text(bank.firmware == nil ? "OFFLINE" : "FM-1").mono(11)
+                    }.padding(9).background(.primary.opacity(0.07), in: Capsule())
+                }.foregroundStyle(.primary)
+                Menu {
+                    Picker("Anzeige", selection: $look) {
+                        Text("System").tag(0)
+                        Text("Hell").tag(1)
+                        Text("Dunkel").tag(2)
+                    }
+                    Link("Handbuch", destination: URL(string: "https://github.com/charlesvestal/fm1-loom/blob/main/docs/MANUAL.md")!)
+                    Link("Companion · MPL 2.0", destination: URL(string: "https://github.com/Similly/loom-companion")!)
+                } label: { Image(systemName: "ellipsis.circle").font(.title3).frame(width: 34, height: 44) }
+            }.padding(.horizontal, 18).padding(.bottom, 4)
+            if let operation = bank.operation {
+                VStack(spacing: 6) {
+                    Text(operation).mono(11)
+                    ProgressView(value: bank.progress)
+                }.padding(.horizontal).padding(.bottom, 8)
+            }
+            Group {
+                switch studio.page {
+                case .live: Live(studio: studio, bank: bank)
+                case .record: Capture(rec: recorder)
+                case .library: Library()
+                case .device: Hardware(bank: bank)
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            Divider()
+            HStack(spacing: 0) {
+                tab(.live, "Pads", "square.grid.2x2.fill")
+                tab(.record, "Aufnahme", "waveform")
+                tab(.library, "Takes", "square.stack.3d.up.fill")
+                tab(.device, "FM-1", "cable.connector")
+            }.padding(.top, 8)
+        }
+        .background(Color.deck.ignoresSafeArea())
+        .overlay { if studio.working { ProgressView().panel() } }
+        .sheet(item: $studio.editor, onDismiss: { studio.player.silencePreview() }) { take in
+            Editor(take: take).modifier(Message(studio: studio))
+        }
+        .sheet(isPresented: Binding(get: { studio.assignPad != nil }, set: { if !$0 { studio.assignPad = nil } })) {
+            if let i = studio.assignPad { Assign(index: i) }
+        }
+        .sheet(isPresented: Binding(get: { studio.sharing != nil }, set: { if !$0 { studio.sharing = nil } })) {
+            if let url = studio.sharing { Share(url: url) }
+        }
+        .fileImporter(isPresented: $studio.importing, allowedContentTypes: [.audio], allowsMultipleSelection: true,
+                      onCompletion: studio.files)
+        .modifier(Message(studio: studio))
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                bank.poll()
+            }
+        }
+        .onChange(of: studio.playing != nil || bank.busy || recorder.active) { _, busy in
+            UIApplication.shared.isIdleTimerDisabled = busy
+        }
+        .onChange(of: phase) { _, next in
+            if next == .background { recorder.stop(); studio.player.stop(); studio.save() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { event in
+            if event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
+                recorder.stop()
+                studio.player.stop()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { event in
+            let reason = event.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                recorder.stop()
+                studio.player.stop()
+            }
+        }
+    }
+
+    private func tab(_ page: Studio.Page, _ text: String, _ symbol: String) -> some View {
+        Button {
+            studio.player.silencePreview()
+            studio.page = page
+        } label: {
+            VStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 19, weight: .semibold)).frame(height: 22)
+                Text(text).font(.caption.weight(.medium))
+            }.frame(maxWidth: .infinity, minHeight: 49).contentShape(Rectangle())
+        }.foregroundStyle(studio.page == page ? Color.ember : .secondary)
+    }
+}

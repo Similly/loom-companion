@@ -88,9 +88,18 @@ public final class CoreMIDITransport: SysExTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var handler: (@Sendable ([UInt8]) -> Void)?
     private var assembler = SysExAssembler()
+    private var live: (@Sendable ([PerformanceEvent], UInt64) -> Void)?
+    public let source: MIDIEndpointRef
+
+    public func onPerformance(_ receive: (@Sendable ([PerformanceEvent], UInt64) -> Void)?) {
+        lock.lock()
+        live = receive
+        lock.unlock()
+    }
 
     init(hub: MIDIHub, source: MIDIEndpointRef, destination: MIDIEndpointRef, name: String) throws {
         self.hub = hub
+        self.source = source
         self.destination = destination
         var p = MIDIPortRef()
         let status = MIDIInputPortCreateWithProtocol(hub.client, "in \(name)" as CFString, ._1_0, &p) { [weak self] list, _ in
@@ -104,18 +113,26 @@ public final class CoreMIDITransport: SysExTransport, @unchecked Sendable {
     deinit { MIDIPortDispose(inPort) }
 
     private func receive(_ list: UnsafePointer<MIDIEventList>) {
-        var words: [UInt32] = []
         for packet in list.unsafeSequence() {
             let n = Int(packet.pointee.wordCount)
-            withUnsafeBytes(of: packet.pointee.words) { raw in
-                words.append(contentsOf: raw.bindMemory(to: UInt32.self).prefix(n))
+            let words = withUnsafeBytes(of: packet.pointee.words) { raw in
+                Array(raw.bindMemory(to: UInt32.self).prefix(n))
             }
+            receive(words, timestamp: packet.pointee.timeStamp)
         }
+    }
+
+    private func receive(_ words: [UInt32], timestamp: UInt64) {
         let bytes = UMPSysEx.bytes(words)
         lock.lock()
         let msgs = assembler.feed(bytes)
         let h = handler
+        let callback = live
         lock.unlock()
+        if let callback {
+            let events = PerformanceEvent.decode(words)
+            if !events.isEmpty { callback(events, timestamp) }
+        }
         if let h { for m in msgs { h(m) } }
     }
 

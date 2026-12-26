@@ -1,5 +1,15 @@
 # LOOM-8 Companion
 
+## Native iPhone-App
+
+Im Branch `ios` liegt die SwiftUI-App für iOS 17 und neuer. **[Loom8.xcodeproj](Loom8.xcodeproj)** in Xcode öffnen, ein Signing-Team wählen und das iPhone als Ziel einstellen. Der FM-1 kann die 16 iPhone-Pads per USB-MIDI spielen und ihren Sequenzer mit MIDI Clock steuern.
+
+**[Installation und Workflow](docs/IPHONE.md)** · [Umsetzungsplan](docs/IOS-PLAN.md) · [Originalprojekt](https://github.com/alenauta/loom-companion)
+
+Die folgenden Abschnitte beschreiben die ursprüngliche Web-App.
+
+## Web companion
+
 A phone companion for [LOOM-8](https://github.com/charlesvestal/fm1-loom), Charles Vestal's custom firmware for the
 M-VAVE FM-1: record a sound (the phone's mic, a USB interface, or the FM-1's own USB audio), trim it, and send it to
 the FM-1's sample bank over USB, with no computer in between.
@@ -44,7 +54,8 @@ recorder, the editor and the phone UI. See [`docs/PROTOCOL.md`](docs/PROTOCOL.md
 |---|---|
 | `web/` | The web app (no build step: ES modules). `web/tools/fetch-upstream.sh` fetches the upstream files into `web/vendor/`. |
 | `web/tests/` | Node tests: the audio helpers, and the whole FM-1 flow (connect, read, add, send, restore, erase) against a simulated FM-1 behind a fake Web MIDI, using upstream's real code. |
-| `swift/` | `LoomKit`, a Swift port of the bank, codec and protocol, with golden tests against upstream's JavaScript, kept for a possible native app. |
+| `swift/` | `LoomKit` and `LoomMIDI`, the shared libraries for iOS and the CLI, with golden tests against upstream's JavaScript. |
+| `iOS/`, `UITests/` | Native SwiftUI companion and simulator workflow tests. |
 | `docs/PROTOCOL.md` | LOOM-8's USB-MIDI SysEx and sample bank format. |
 
 ```sh

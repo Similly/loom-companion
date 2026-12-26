@@ -126,7 +126,9 @@ public final class LoomLink: @unchecked Sendable {
         while at < n {
             let want = min(BankLayout.readMax, n - at), adr = off + at
             let r = try await retry(.read, [0] + LoomSysEx.number(adr, groups: 3) + LoomSysEx.number(want, groups: 2))
-            guard r.count >= 5 else { throw LoomLinkError.damaged }
+            guard r.count >= 5, r[0] == 0, LoomSysEx.readNumber(r, at: 1, groups: 3) == adr else {
+                throw LoomLinkError.damaged
+            }
             if r[4] != 0 {
                 throw LoomLinkError.readFailed(r[4] == 4 ? "The FM-1 is in the middle of writing its samples."
                                                          : "The FM-1 couldn't read its samples.")
@@ -145,7 +147,7 @@ public final class LoomLink: @unchecked Sendable {
     public func readBank(progress: (@Sendable (Double) -> Void)? = nil) async throws -> [UInt8]? {
         let info = try await request(.sampleInfo, [0])
         if info.first != 2 { throw LoomLinkError.tooOld }
-        guard info.count > 5 else { throw LoomLinkError.damaged }
+        guard info.count >= 8, info[6] == 0, info[7] <= info[5] else { throw LoomLinkError.damaged }
         if info[5] == 0 { return nil }
         let hdr = try await readBytes(offset: 0, count: BankLayout.headerUsed)
         guard let h = Bank.parseHeader(hdr), h.count > 0 else {
@@ -166,7 +168,8 @@ public final class LoomLink: @unchecked Sendable {
     public func sendBank(_ img: [UInt8]?, progress: (@Sendable (Double) -> Void)? = nil) async throws {
         guard let img else {
             let r = try await request(.erase, [0], timeoutMs: 60000)
-            if r.count > 1, r[1] != 0 {
+            guard r.count == 2, r[0] == 0 else { throw LoomLinkError.damaged }
+            if r[1] != 0 {
                 throw LoomLinkError.refused("The FM-1 couldn't erase its samples (\(LoomSysEx.describe(rc: r[1]))).")
             }
             return
@@ -183,7 +186,12 @@ public final class LoomLink: @unchecked Sendable {
                     k += 1
                 }
             }
-            let rc = r.last ?? 99
+            // A delayed acknowledgement from an earlier page must not advance the transfer.
+            let echoed = f.command == .write ? 4 : f.command == .header ? 2 : 1
+            guard r.count == echoed + 1, r.prefix(echoed) == f.args.prefix(echoed) else {
+                throw LoomLinkError.damaged
+            }
+            let rc = r[echoed]
             if rc != 0 {
                 let at = f.command == .write ? " at \(f.position)" : ""
                 throw LoomLinkError.refused("The FM-1 didn't take the samples (\(LoomSysEx.describe(rc: rc))\(at)).")

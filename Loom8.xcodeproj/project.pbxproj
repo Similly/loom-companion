@@ -1,0 +1,38 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 77;
+ objects = {
+ 0000000000000000000000A1 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 1640;}; buildConfigurationList = 0000000000000000000000A2; compatibilityVersion = "Xcode 16.0"; developmentRegion = de; knownRegions = (de, en, Base); mainGroup = 0000000000000000000000A3; packageReferences = (0000000000000000000000C1); productRefGroup = 0000000000000000000000A4; projectDirPath = ""; projectRoot = ""; targets = (0000000000000000000000B1,0000000000000000000000E1); };
+ 0000000000000000000000A2 = {isa = XCConfigurationList; buildConfigurations = (0000000000000000000000D1,0000000000000000000000D2); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+ 0000000000000000000000A3 = {isa = PBXGroup; children = (0000000000000000000000A5,0000000000000000000000E3,0000000000000000000000D5,0000000000000000000000A4); sourceTree = "<group>"; };
+ 0000000000000000000000A4 = {isa = PBXGroup; children = (0000000000000000000000A6,0000000000000000000000E4); name = Products; sourceTree = "<group>"; };
+ 0000000000000000000000A5 = {isa = PBXFileSystemSynchronizedRootGroup; path = iOS; sourceTree = "<group>"; };
+ 0000000000000000000000A6 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Loom8.app; sourceTree = BUILT_PRODUCTS_DIR; };
+ 0000000000000000000000B1 = {isa = PBXNativeTarget; buildConfigurationList = 0000000000000000000000B2; buildPhases = (0000000000000000000000B3,0000000000000000000000B4,0000000000000000000000B5); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (0000000000000000000000A5); name = Loom8; packageProductDependencies = (0000000000000000000000C2,0000000000000000000000C3); productName = Loom8; productReference = 0000000000000000000000A6; productType = "com.apple.product-type.application"; };
+ 0000000000000000000000B2 = {isa = XCConfigurationList; buildConfigurations = (0000000000000000000000D3,0000000000000000000000D4); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+ 0000000000000000000000B3 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+ 0000000000000000000000B4 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (0000000000000000000000C4,0000000000000000000000C5); runOnlyForDeploymentPostprocessing = 0; };
+ 0000000000000000000000B5 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+ 0000000000000000000000C1 = {isa = XCLocalSwiftPackageReference; relativePath = swift; };
+ 0000000000000000000000C2 = {isa = XCSwiftPackageProductDependency; package = 0000000000000000000000C1; productName = LoomKit; };
+ 0000000000000000000000C3 = {isa = XCSwiftPackageProductDependency; package = 0000000000000000000000C1; productName = LoomMIDI; };
+ 0000000000000000000000C4 = {isa = PBXBuildFile; productRef = 0000000000000000000000C2; };
+ 0000000000000000000000C5 = {isa = PBXBuildFile; productRef = 0000000000000000000000C3; };
+ 0000000000000000000000D1 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; ENABLE_TESTABILITY = YES; ONLY_ACTIVE_ARCH = YES; CLANG_ENABLE_MODULES = YES;};};
+ 0000000000000000000000D2 = {isa = XCBuildConfiguration; name = Release; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; SWIFT_COMPILATION_MODE = wholemodule; CLANG_ENABLE_MODULES = YES; VALIDATE_PRODUCT = YES;};};
+ 0000000000000000000000D3 = {isa = XCBuildConfiguration; name = Debug; baseConfigurationReference = 0000000000000000000000D5; buildSettings = {}; };
+ 0000000000000000000000D4 = {isa = XCBuildConfiguration; name = Release; baseConfigurationReference = 0000000000000000000000D5; buildSettings = {}; };
+ 0000000000000000000000D5 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Loom8.xcconfig; sourceTree = "<group>"; };
+ 0000000000000000000000E1 = {isa = PBXNativeTarget; buildConfigurationList = 0000000000000000000000E2; buildPhases = (0000000000000000000000E5); buildRules = (); dependencies = (0000000000000000000000E6); fileSystemSynchronizedGroups = (0000000000000000000000E3); name = Loom8UITests; productName = Loom8UITests; productReference = 0000000000000000000000E4; productType = "com.apple.product-type.bundle.ui-testing"; };
+ 0000000000000000000000E2 = {isa = XCConfigurationList; buildConfigurations = (0000000000000000000000E7,0000000000000000000000E8); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+ 0000000000000000000000E3 = {isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>"; };
+ 0000000000000000000000E4 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Loom8UITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+ 0000000000000000000000E5 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+ 0000000000000000000000E6 = {isa = PBXTargetDependency; target = 0000000000000000000000B1; };
+ 0000000000000000000000E7 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {GENERATE_INFOPLIST_FILE = YES; PRODUCT_NAME = Loom8UITests; PRODUCT_BUNDLE_IDENTIFIER = de.similly.Loom8UITests; TEST_TARGET_NAME = Loom8; TARGETED_DEVICE_FAMILY = 1;};};
+ 0000000000000000000000E8 = {isa = XCBuildConfiguration; name = Release; buildSettings = {GENERATE_INFOPLIST_FILE = YES; PRODUCT_NAME = Loom8UITests; PRODUCT_BUNDLE_IDENTIFIER = de.similly.Loom8UITests; TEST_TARGET_NAME = Loom8; TARGETED_DEVICE_FAMILY = 1;};};
+ };
+ rootObject = 0000000000000000000000A1;
+}
