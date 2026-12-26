@@ -6,3 +6,4 @@ DerivedData/
 .DS_Store
 bank-before-*.bin
 web/vendor/
+Signing.local.xcconfig

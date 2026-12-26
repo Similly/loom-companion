@@ -11,6 +11,10 @@ Native SwiftUI-App für iOS 17 und neuer. Der FM-1 kann das iPhone als zusätzli
 
 [Apple zur Gerätesignatur](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices) · [Entwicklermodus](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)
 
+### Signatur erneuern
+
+Beim [persönlichen Team](https://developer.apple.com/help/account/basics/about-your-developer-account) läuft das Profil nach sieben Tagen ab. Dasselbe iPhone entsperrt verbinden, im Projekt das bisherige Team und die Bundle-ID beibehalten, dann **⌘R**. Für eine lokale Teamvorgabe kann neben `Loom8.xcconfig` eine Datei `Signing.local.xcconfig` mit der Zeile `DEVELOPMENT_TEAM = DEINE_TEAM_ID` liegen. Git ignoriert diese Datei.
+
 ## Erste Session
 
 1. **Pads** öffnet ein leeres Pattern mit vier lokal erzeugten One-Shots. Pad antippen und unten die gewünschten Sechzehntel aktivieren. Der Play-Button startet den lokalen Takt. Tempo und MIDI-Routing liegen hinter dem Regler-Symbol. Die Lautstärke vor dem ersten Test niedrig einstellen.
