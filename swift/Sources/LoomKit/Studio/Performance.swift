@@ -4,6 +4,7 @@ import Foundation
 public enum PerformanceEvent: Sendable, Equatable {
     case start, resume, stop, tick, position(Int)
     case selectedChannel(Int)
+    case tracks(FMTracks)
     case note(channel: Int, number: Int, velocity: Int)
 
     /// Extract only live events. A SysEx payload word can look exactly like a Note On.
@@ -51,7 +52,7 @@ public struct BeatClock: Sendable {
         case .position(let beat):
             pulse = (beat % 64) * 6
         case .stop: running = false
-        case .note, .selectedChannel: break
+        case .note, .selectedChannel, .tracks: break
         case .tick:
             guard running else { return nil }
             if reference == nil { reference = seconds; ticks = 0 }
@@ -108,6 +109,11 @@ public struct PadNote: Equatable, Sendable {
     public let number: Int
     public let velocity: Int
 
+    public init(channel: Int, number: Int, velocity: Int) {
+        self.channel = min(16, max(1, channel))
+        self.number = min(127, max(0, number))
+        self.velocity = min(127, max(1, velocity))
+    }
     public var on: UInt32 { word(0x90, velocity) }
     public var off: UInt32 { word(0x80, 0) }
     private func word(_ status: Int, _ value: Int) -> UInt32 {
@@ -122,6 +128,7 @@ public struct Performance: Codable, Sendable, Equatable {
     public var destination: PadDestination = .samples
     public var inputEnabled = false
     public var inputBase = 36
+    public var harmony = Harmony()
     public var follow = true
     public var master: Float = 0.8
     public var length = 16
@@ -160,6 +167,7 @@ public struct Performance: Codable, Sendable, Equatable {
         let old = try decoder.container(keyedBy: Legacy.self).decodeIfPresent(String.self, forKey: .mode)
         destination = try c.decodeIfPresent(PadDestination.self, forKey: .destination) ?? (old == "controller" ? .hardware : .samples)
         inputEnabled = try c.decodeIfPresent(Bool.self, forKey: .inputEnabled) ?? (old == "sampler")
+        harmony = try c.decodeIfPresent(Harmony.self, forKey: .harmony) ?? Harmony()
         follow = try c.decodeIfPresent(Bool.self, forKey: .follow) ?? true
         master = min(1, max(0, try c.decodeIfPresent(Float.self, forKey: .master) ?? 0.8))
         if let n = try c.decodeIfPresent(Int.self, forKey: .length), [16,32,64].contains(n) { length = n }

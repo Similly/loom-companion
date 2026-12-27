@@ -28,7 +28,11 @@ final class Playback: @unchecked Sendable {
     private var solos = Set<Int>()
     private var loopVoices = Set<Int>()
     private var selectedChannel: Int?
-    func resetTarget() { queue.async { self.selectedChannel = nil } }
+    private var tracks: FMTracks?
+    private let keys = (0..<10).map { _ in AVAudioPlayerNode() }
+    private let speeds = (0..<10).map { _ in AVAudioUnitVarispeed() }
+    private var heldKeys = [Int:Int]()
+    func resetTarget() { queue.async { self.selectedChannel = nil; self.tracks = nil } }
     private var needsReconnect = false
     private var configObserver: NSObjectProtocol?
     var report: ((Update) -> Void)?
@@ -37,6 +41,12 @@ final class Playback: @unchecked Sendable {
         for node in nodes {
             engine.attach(node)
             engine.connect(node, to: engine.mainMixerNode, format: Self.format)
+        }
+        for i in keys.indices {
+            engine.attach(keys[i])
+            engine.attach(speeds[i])
+            engine.connect(keys[i], to: speeds[i], format: Self.format)
+            engine.connect(speeds[i], to: engine.mainMixerNode, format: Self.format)
         }
         engine.mainMixerNode.outputVolume = 0.8
         configObserver = NotificationCenter.default.addObserver(
@@ -152,6 +162,39 @@ final class Playback: @unchecked Sendable {
         if i < 16 && pattern.destination.local { report?(.hit(i)) }
     }
 
+    // Separate pitch-shifted sample voices keep the sequencer's pad nodes independent.
+    func key(_ note: Int, sample: Int, root: Int, velocity: Int) {
+        queue.async { [self] in
+            guard let buffer = buffers[sample], audible(sample) else { return }
+            prepare()
+            guard engine.isRunning else { return }
+            let slot = heldKeys[note] ?? keys.indices.first { !heldKeys.values.contains($0) } ?? 0
+            heldKeys = heldKeys.filter { $0.value != slot }
+            heldKeys[note] = slot
+            keys[slot].stop()
+            var interval = note - root
+            while interval > 24 { interval -= 12 }
+            while interval < -24 { interval += 12 }
+            speeds[slot].rate = pow(2, Float(interval)/12)
+            keys[slot].volume = pattern.pads[sample].volume * Float(velocity)/254
+            keys[slot].scheduleBuffer(buffer, at: nil)
+            keys[slot].play()
+        }
+    }
+
+    func keyOff(_ note: Int) {
+        queue.async { [self] in
+            if let slot = heldKeys.removeValue(forKey: note) { keys[slot].stop() }
+        }
+    }
+
+    func keysOff() {
+        queue.async { [self] in
+            for slot in heldKeys.values { keys[slot].stop() }
+            heldKeys.removeAll()
+        }
+    }
+
     func trigger(_ index: Int) { queue.async { self.play(index) } }
 
     func preview(_ audio: ArraySlice<Float>, rate: Int, loop: Bool = false) throws {
@@ -197,12 +240,18 @@ final class Playback: @unchecked Sendable {
         queue.async { [self] in
             let time = AVAudioTime.seconds(forHostTime: host == 0 ? mach_absolute_time() : host)
             for event in events {
+                if case let .tracks(map) = event { tracks = map; continue }
                 if case let .selectedChannel(channel) = event {
                     selectedChannel = channel
                     continue
                 }
                 if case let .note(_, _, velocity) = event {
-                    switch pattern.route(event, selectedChannel: selectedChannel) {
+                    var routing = pattern
+                    if let track = tracks?.track(pattern.target) {
+                        routing.target = track.channel
+                        if track.kit || track.sliced { routing.base = track.root }
+                    }
+                    switch routing.route(event, selectedChannel: selectedChannel) {
                     case .sample(let i): play(i, velocity: velocity, time: host)
                     case .feedback(let i): report?(.hit(i))
                     case nil: break

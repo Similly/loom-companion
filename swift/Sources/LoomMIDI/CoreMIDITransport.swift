@@ -134,6 +134,9 @@ public final class CoreMIDITransport: SysExTransport, @unchecked Sendable {
             for msg in msgs where msg.count == 7 && msg.starts(with: [0xF0, 0x7D, 0x50, 0x44, 2]) && msg[5] <= 16 {
                 events.insert(.selectedChannel(Int(msg[5])), at: 0)
             }
+            for msg in msgs {
+                if let map = FMTracks(msg) { events.insert(.tracks(map), at: 0) }
+            }
             if !events.isEmpty { callback(events, timestamp) }
         }
         if let h { for m in msgs { h(m) } }

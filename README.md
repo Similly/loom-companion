@@ -2,9 +2,11 @@
 
 ## Native iPhone-App
 
-Im Branch `ios` liegt die SwiftUI-App für iOS 17 und neuer. **[Loom8.xcodeproj](Loom8.xcodeproj)** in Xcode öffnen, ein Signing-Team wählen und das iPhone als Ziel einstellen. Der FM-1 kann die 16 iPhone-Pads per USB-MIDI spielen und ihren Sequenzer mit MIDI Clock steuern. Mit dem Firmware-Build **LOOM-8 0.44-USB** gibt der FM-1 den Stereo-Ton der App außerdem direkt über USB am Kopfhörerausgang aus, während die zehn USB-Aufnahmekanäle unverändert bleiben.
+Im Branch `ios` liegt die SwiftUI-App für iOS 17 und neuer. **[Loom8.xcodeproj](Loom8.xcodeproj)** in Xcode öffnen, ein Signing-Team wählen und das iPhone als Ziel einstellen. Der FM-1 kann die 16 iPhone-Pads per USB-MIDI spielen und ihren Sequenzer mit MIDI Clock steuern. Mit dem Firmware-Build **LOOM-8 0.44-USB2** gibt der FM-1 den Stereo-Ton der App außerdem direkt über USB am Kopfhörerausgang aus, während die zehn USB-Aufnahmekanäle unverändert bleiben.
 
-**Erster Loop** · Unter **Pads** die Kick auswählen, **Steps** öffnen und 1, 5, 9 und 13 einschalten. Ohne angeschlossenen FM-1 auf Play tippen. Mit Auto-Sync am FM-1 starten. Im **Mix** die einzelnen Samples regeln. Die Pad-Ziele **Samples**, **FM-1** und **Layer** lassen den lokalen Sequenzer und den separat gewählten MIDI-Eingang weiterlaufen.
+**Live spielen** · Unter **Play → FM-1** der aktiven Spur folgen. Mit USB2 wechselt die App zwischen Kit, Slices, Keyboard und Akkorden. Unter **Chords → Klang & Bass** lässt sich eine zweite Spur für den Bass wählen. Aufnahme und Wiedergabe der Instrumente übernimmt der FM-1.
+
+**Erster Loop** · Unter **Play → Samples → Pads** die Kick auswählen, **Steps** öffnen und 1, 5, 9 und 13 einschalten. Ohne angeschlossenen FM-1 auf Play tippen. Mit Auto-Sync am FM-1 starten. Im **Mix** die einzelnen Samples regeln. Die Pad-Ziele **Samples**, **FM-1** und **Layer** lassen den lokalen Sequenzer und den separat gewählten MIDI-Eingang weiterlaufen.
 
 **[Installation und Workflow](docs/IPHONE.md)** · [Umsetzungsplan](docs/IOS-PLAN.md) · [Originalprojekt](https://github.com/alenauta/loom-companion)
 

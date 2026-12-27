@@ -15,6 +15,10 @@ import LoomMIDI
     }
 
     @Published var firmware: String?
+    @Published private(set) var instruments: FMTracks?
+    @Published private(set) var releaseID = 0
+    private var pendingStrum: Task<Void, Never>?
+    private var localNotes = Set<Int>()
     @Published var operation: String?
     @Published var progress = 0.0
     @Published var readOK = false
@@ -55,13 +59,69 @@ import LoomMIDI
     // Keep the original pitch and destination until release, even if the UI changes.
     private var held = [Int: PadNote]()
 
-    func press(_ index: Int, pattern: Performance) {
-        guard !busy, held[index] == nil, let note = pattern.output(index),
-              let pipe = link?.transport as? CoreMIDITransport else { return }
+    func track(_ pattern: Performance) -> FMTrack? {
+        pattern.destination.remote ? instruments?.track(pattern.target) : nil
+    }
+
+    private func send(_ index: Int, _ note: PadNote) {
+        guard !busy, held[index] == nil, let pipe = link?.transport as? CoreMIDITransport else { return }
         do {
             try pipe.send(note, down: true)
             held[index] = note
         } catch { failure?(String(describing: error)) }
+    }
+
+    func press(_ index: Int, pattern: Performance, offset: Int = 0) {
+        guard pattern.destination.remote else { return }
+        let target = track(pattern)
+        var pitch = pattern.base + index
+        if let target, target.kit || target.sliced {
+            guard let note = target.pad(index + offset) else { return }
+            pitch = note
+        }
+        send(index, PadNote(channel: target?.channel ?? pattern.target, number: pitch, velocity: pattern.velocity))
+    }
+
+    // Only touch-generated voices live here. Never forward a sequencer step or incoming MIDI.
+    func perform(_ notes: [Int], chord: Voicing?, pattern: Performance, sample: Int, root: Int?) {
+        pendingStrum?.cancel()
+        let main = track(pattern)
+        let remote = chord?.output(for: main) ?? notes
+        let channel = main?.channel ?? pattern.target
+        let bassChannel = instruments?.bassChannel(pattern.harmony.bassTrack, for: pattern.target)
+        let bass = chord.flatMap { c in bassChannel.map { PadNote(channel: $0, number: c.bass, velocity: pattern.velocity) } }
+        for i in Array(held.keys) where i >= 128 && (i == 300 ? held[i] != bass : !remote.contains(i-128)) {
+            release(i)
+        }
+        for n in localNotes.subtracting(notes) { player?.keyOff(n); localNotes.remove(n) }
+        if pattern.destination.remote, let bass { send(300, bass) }
+        let order = remote == notes || !pattern.destination.local ? remote : notes
+        if pattern.destination.remote, main?.mono == true, let chord {
+            send(128 + chord.root, PadNote(channel: channel, number: chord.root, velocity: pattern.velocity))
+        }
+        let delay = chord == nil ? 0 : pattern.harmony.strum
+        for (i,n) in order.enumerated() {
+            if delay > 0 && i > 0 { break }
+            sound(n, remote: remote, channel: channel, pattern: pattern, sample: sample, root: root)
+        }
+        if delay > 0 && order.count > 1 {
+            pendingStrum = Task { [weak self] in
+                for n in order.dropFirst() {
+                    do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+                    guard !Task.isCancelled else { return }
+                    self?.sound(n, remote: remote, channel: channel, pattern: pattern, sample: sample, root: root)
+                }
+            }
+        }
+    }
+
+    private func sound(_ n: Int, remote: [Int], channel: Int, pattern: Performance, sample: Int, root: Int?) {
+        if pattern.destination.remote && remote.contains(n) {
+            send(n+128, PadNote(channel: channel, number: n, velocity: pattern.velocity))
+        }
+        if pattern.destination.local, let root, localNotes.insert(n).inserted {
+            player?.key(n, sample: sample, root: root, velocity: pattern.velocity)
+        }
     }
 
     func release(_ index: Int) {
@@ -72,7 +132,19 @@ import LoomMIDI
         } catch { failure?(String(describing: error)) }
     }
 
-    func releaseAll() { for i in Array(held.keys) { release(i) } }
+    func releaseAll() {
+        pendingStrum?.cancel()
+        for i in Array(held.keys) { release(i) }
+        localNotes.removeAll()
+        player?.keysOff()
+        releaseID &+= 1
+    }
+
+    private func receive(_ map: FMTracks) {
+        guard instruments != map else { return }
+        releaseAll()
+        instruments = map
+    }
 
     func connect() async {
         guard !busy, link == nil else { return }
@@ -91,9 +163,18 @@ import LoomMIDI
             firmware = result.firmware ?? "LOOM-8"
             player?.resetTarget()
             player?.connected()
-            pipe.onPerformance { [weak player] events, time in player?.midi(events, host: time) }
+            pipe.onPerformance { [weak self, weak player, weak pipe] events, time in
+                player?.midi(events, host: time)
+                for case .tracks(let map) in events {
+                    Task { @MainActor [weak self, weak pipe] in
+                        guard let pipe, self?.link?.transport as? CoreMIDITransport === pipe else { return }
+                        self?.receive(map)
+                    }
+                }
+            }
             if firmware?.contains("-USB") == true {
                 try pipe.send([0xF0, 0x7D, 0x50, 0x44, 1, 0xF7])
+                try pipe.send([0xF0, 0x7D, 0x50, 0x44, 3, 0xF7])
             }
             status = "USB-MIDI verbunden"
         } catch { failure?(String(describing: error)) }
@@ -108,6 +189,7 @@ import LoomMIDI
         link = nil
         hub = nil
         player?.stop()
+        instruments = nil
         firmware = nil
         readOK = false
         status = "USB-MIDI getrennt."

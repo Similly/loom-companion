@@ -70,52 +70,55 @@ struct Desk: View {
     @ObservedObject var studio: Studio
     @ObservedObject var bank: DeviceBank
     @ObservedObject var recorder: Recorder
+    @Environment(\.verticalSizeClass) var vertical
     @Environment(\.scenePhase) var phase
     @AppStorage("look") var look = 2
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "waveform").font(.title2.bold()).foregroundStyle(Color.ember)
-                Text("LOOM-8").font(.system(size: 22, weight: .black, design: .rounded)).tracking(1)
-                Spacer()
-                if recorder.active {
-                    Button { studio.page = .record } label: {
-                        Image(systemName: recorder.recording ? "record.circle.fill" : "mic.fill").foregroundStyle(.red)
-                    }
-                }
-                Button {
-                    if bank.firmware == nil && !bank.busy {
-                        Task {
-                            await bank.connect()
-                            if bank.firmware == nil { studio.page = .device }
+            if studio.page != .live || vertical != .compact {
+                HStack(spacing: 10) {
+                    Image(systemName: "waveform").font(.title2.bold()).foregroundStyle(Color.ember)
+                    Text("LOOM-8").font(.system(size: 22, weight: .black, design: .rounded)).tracking(1)
+                    Spacer()
+                    if recorder.active {
+                        Button { studio.page = .record } label: {
+                            Image(systemName: recorder.recording ? "record.circle.fill" : "mic.fill").foregroundStyle(.red)
                         }
-                    } else { studio.page = .device }
-                } label: {
-                    HStack(spacing: 6) {
-                        Circle().fill(bank.firmware == nil ? Color.secondary : Color.jade).frame(width: 7, height: 7)
-                        Text(bank.firmware == nil ? "FM-1 verbinden" : "FM-1").mono(11)
-                    }.padding(9).background(.primary.opacity(0.07), in: Capsule())
-                }.foregroundStyle(.primary).accessibilityLabel("FM-1")
-                Menu {
-                    Button("FM-1 & Samplebank") { studio.page = .device }
-                    Picker("Anzeige", selection: $look) {
-                        Text("System").tag(0)
-                        Text("Hell").tag(1)
-                        Text("Dunkel").tag(2)
                     }
-                    Link("Handbuch", destination: URL(string: "https://github.com/charlesvestal/fm1-loom/blob/main/docs/MANUAL.md")!)
-                    Link("Companion · MPL 2.0", destination: URL(string: "https://github.com/Similly/loom-companion")!)
-                } label: { Image(systemName: "ellipsis.circle").font(.title3).frame(width: 34, height: 44) }
-            }.padding(.horizontal, 18).padding(.bottom, 4)
-            if let operation = bank.operation {
-                VStack(spacing: 6) {
-                    Text(operation).mono(11)
-                    ProgressView(value: bank.progress)
-                }.padding(.horizontal).padding(.bottom, 8)
-            }
-            if [.live, .sequence, .mix].contains(studio.page) {
-                Transport(studio: studio, bank: bank)
+                    Button {
+                        if bank.firmware == nil && !bank.busy {
+                            Task {
+                                await bank.connect()
+                                if bank.firmware == nil { studio.page = .device }
+                            }
+                        } else { studio.page = .device }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Circle().fill(bank.firmware == nil ? Color.secondary : Color.jade).frame(width: 7, height: 7)
+                            Text(bank.firmware == nil ? "FM-1 verbinden" : "FM-1").mono(11)
+                        }.padding(9).background(.primary.opacity(0.07), in: Capsule())
+                    }.foregroundStyle(.primary).accessibilityLabel("FM-1")
+                    Menu {
+                        Button("FM-1 & Samplebank") { studio.page = .device }
+                        Picker("Anzeige", selection: $look) {
+                            Text("System").tag(0)
+                            Text("Hell").tag(1)
+                            Text("Dunkel").tag(2)
+                        }
+                        Link("Handbuch", destination: URL(string: "https://github.com/charlesvestal/fm1-loom/blob/main/docs/MANUAL.md")!)
+                        Link("Companion · MPL 2.0", destination: URL(string: "https://github.com/Similly/loom-companion")!)
+                    } label: { Image(systemName: "ellipsis.circle").font(.title3).frame(width: 34, height: 44) }
+                }.padding(.horizontal, 18).padding(.bottom, 4)
+                if let operation = bank.operation {
+                    VStack(spacing: 6) {
+                        Text(operation).mono(11)
+                        ProgressView(value: bank.progress)
+                    }.padding(.horizontal).padding(.bottom, 8)
+                }
+                if [.live, .sequence, .mix].contains(studio.page) {
+                    Transport(studio: studio, bank: bank)
+                }
             }
             Group {
                 switch studio.page {
@@ -129,7 +132,7 @@ struct Desk: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
             HStack(spacing: 0) {
-                tab(.live, "Pads", "square.grid.2x2.fill")
+                tab(.live, "Play", "square.grid.2x2.fill")
                 tab(.sequence, "Sequencer", "rectangle.grid.3x2.fill")
                 tab(.mix, "Mix", "slider.vertical.3")
                 tab(.record, "Aufnahme", "waveform")
