@@ -5,19 +5,21 @@ import AVFoundation
 
 /// Bound peak memory when distributing all 16 slices of a long recording at once.
 private actor PadLoader {
-    func buffer(take: Take, slice: Int?) throws -> AVAudioPCMBuffer {
+    func buffer(take: Take, slice: Int?) throws -> Clip {
         var range = take.bounds
         if let slice {
             guard take.slices.indices.contains(slice) else { throw StudioError("Slice fehlt.") }
             range = take.slices[slice]
         }
-        return try Playback.buffer(StudioFiles.read(take, range: range)[...], rate: take.rate)
+        let data = try NSData(contentsOf: StudioFiles.audio(take.id), options: .mappedIfSafe)
+        guard let clip = Clip(data,range:range,rate:take.rate,root:take.root) else { throw StudioError("Sample ist unvollständig.") }
+        return clip
     }
 }
 
 @MainActor final class Studio: ObservableObject {
     @Published var fullPlay = false
-    enum Page { case live, sequence, mix, record, library, device }
+    enum Page { case live, sampler, sequence, perform, mix, record, library, device }
     @Published var page = Page.live
     @Published var selected = 0
     @Published var editor: Take?
@@ -38,6 +40,7 @@ private actor PadLoader {
     @Published var outputRoute = ""
     let player = Playback()
     let recorder = Recorder()
+    let sampling = SamplingSession()
     let bank = DeviceBank()
     private var generations = [Int: UUID]()
     private let loader = PadLoader()
@@ -49,11 +52,14 @@ private actor PadLoader {
             project = try StudioFiles.load()
             canSave = true
         } catch { self.error = error.localizedDescription }
+        sampling.studio = self
         player.report = { [weak self] update in
             DispatchQueue.main.async {
                 guard let self else { return }
                 switch update {
+                case .bar(let time): self.sampling.bar(time)
                 case let .step(step, tempo):
+                    if step == nil { self.sampling.stopped() }
                     self.playing = step
                     self.bpm = tempo
                     if let step { self.bank.repeatKit(at: step, pattern: self.project.performance) }
@@ -80,7 +86,7 @@ private actor PadLoader {
         bank.failure = { [weak self] message in self?.error = message }
         player.set(project.performance, solos: solos)
         refreshRoute()
-        for i in 0..<16 where project.performance.pads[i].take != nil { reload(i) }
+        for i in 0..<64 where project.performance.slots[i].take != nil { reloadSlot(i) }
         if canSave && !FileManager.default.fileExists(atPath: StudioFiles.index.path) { starter() }
     }
 
@@ -103,16 +109,19 @@ private actor PadLoader {
     }
 
     func take(for i: Int) -> Take? {
-        project.takes.first { $0.id == project.performance.pads[i].take }
+        let id = project.performance.slots[project.performance.offset+i].take
+        return project.takes.first { $0.id == id }
     }
 
-    func reload(_ i: Int) {
+    func reload(_ i: Int) { reloadSlot(i+project.performance.offset) }
+    func reloadSlot(_ i: Int) {
         let version = UUID()
         generations[i] = version
         player.install(nil, on: i)
         pending.remove(i)
-        guard let take = take(for: i) else { return }
-        let slice = project.performance.pads[i].slice
+        let pad = project.performance.slots[i]
+        guard let take = project.takes.first(where: { $0.id == pad.take }) else { return }
+        let slice = pad.slice
         pending.insert(i)
         Task {
             defer { if generations[i] == version { pending.remove(i) } }
@@ -124,7 +133,11 @@ private actor PadLoader {
     }
 
     func assign(_ take: Take?, to i: Int, slice: Int? = nil) {
-        if take == nil { project.performance.clearPad(i); solos.remove(i) }
+        if take == nil { project.performance.clearPad(i); solos.remove(i+project.performance.offset) }
+        else if take?.id != project.performance.pads[i].take {
+            project.performance.pads[i].sound = nil
+            project.performance.pads[i].locks = nil
+        }
         project.performance.pads[i].take = take?.id
         project.performance.pads[i].slice = slice
         selected = i
@@ -136,11 +149,12 @@ private actor PadLoader {
         guard let index = project.takes.firstIndex(where: { $0.id == take.id }) else { return }
         let old = project.takes[index]
         project.takes[index] = take
-        if take.bounds != old.bounds || take.markers != old.markers {
-            for i in 0..<16 where project.performance.pads[i].take == take.id {
-                if let k = project.performance.pads[i].slice, !take.slices.indices.contains(k) {
-                    assign(nil, to: i)
-                } else { reload(i) }
+        if take.bounds != old.bounds || take.markers != old.markers || take.root != old.root {
+            for i in 0..<64 where project.performance.slots[i].take == take.id {
+                if let k = project.performance.slots[i].slice, !take.slices.indices.contains(k) {
+                    project.performance.clearSlot(i); solos.remove(i)
+                }
+                reloadSlot(i)
             }
         }
         save()
@@ -148,7 +162,7 @@ private actor PadLoader {
 
     func remove(_ take: Take) {
         guard canSave else { return }
-        for i in 0..<16 where project.performance.pads[i].take == take.id { assign(nil, to: i) }
+        for i in 0..<64 where project.performance.slots[i].take == take.id { project.performance.clearSlot(i); solos.remove(i); reloadSlot(i) }
         project.takes.removeAll { $0.id == take.id }
         do {
             try StudioFiles.save(project)
@@ -156,7 +170,7 @@ private actor PadLoader {
         } catch { self.error = error.localizedDescription }
     }
 
-    func addAudio(_ samples: [Float], rate: Int, name: String, edit: Bool = true, sample: BankSample? = nil) {
+    @discardableResult func addAudio(_ samples: [Float], rate: Int, name: String, edit: Bool = true, sample: BankSample? = nil) -> Take? {
         var take = Take(name: name, rate: rate, count: samples.count)
         if let sample {
             take.root = sample.root
@@ -169,7 +183,8 @@ private actor PadLoader {
             project.takes.insert(take, at: 0)
             save()
             if edit { editor = take }
-        } catch { self.error = error.localizedDescription }
+            return take
+        } catch { self.error = error.localizedDescription; return nil }
     }
 
     func files(_ result: Result<[URL], Error>) {

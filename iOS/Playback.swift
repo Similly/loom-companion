@@ -7,6 +7,7 @@ import LoomKit
 final class Playback: @unchecked Sendable {
     enum Update {
         case step(Int?, Double?)
+        case bar(Double)
         case hit(Int)
         case waitingForDownbeat(Bool)
         case gate(LoopGate.State)
@@ -15,9 +16,9 @@ final class Playback: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "loom.playback", qos: .userInteractive)
     private let engine = AVAudioEngine()
-    private let nodes = (0...16).map { _ in AVAudioPlayerNode() }
+    let rack = Rack()
+    private let monitor = AVAudioPlayerNode()
     private static let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
-    private var buffers: [Int: AVAudioPCMBuffer] = [:]
     private var pattern = Performance()
     private var clock = BeatClock()
     private var local: DispatchSourceTimer?
@@ -25,31 +26,22 @@ final class Playback: @unchecked Sendable {
     private var lastTick = 0.0
     private var awaitingDownbeat = false
     private var gate = LoopGate()
-    private var solos = Set<Int>()
-    private var loopVoices = Set<Int>()
+    private var midiGates = [Int:Int]()
     private var selectedChannel: Int?
     private var tracks: FMTracks?
     private var conductor: Conductor?
-    private let keys = (0..<10).map { _ in AVAudioPlayerNode() }
-    private let speeds = (0..<10).map { _ in AVAudioUnitVarispeed() }
-    private var heldKeys = [Int:Int]()
-    func resetTarget() { queue.async { self.selectedChannel = nil; self.tracks = nil; self.conductor = nil } }
+    func resetTarget() { queue.async { self.selectedChannel = nil; self.tracks = nil; self.conductor = nil; self.rack.harmony(nil) } }
     private var needsReconnect = false
     private var configObserver: NSObjectProtocol?
     var report: ((Update) -> Void)?
 
     init() {
-        for node in nodes {
-            engine.attach(node)
-            engine.connect(node, to: engine.mainMixerNode, format: Self.format)
-        }
-        for i in keys.indices {
-            engine.attach(keys[i])
-            engine.attach(speeds[i])
-            engine.connect(keys[i], to: speeds[i], format: Self.format)
-            engine.connect(speeds[i], to: engine.mainMixerNode, format: Self.format)
-        }
-        engine.mainMixerNode.outputVolume = 0.8
+        let source = rack.source()
+        engine.attach(source)
+        engine.connect(source, to: engine.mainMixerNode, format: AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!)
+        engine.attach(monitor)
+        engine.connect(monitor, to: engine.mainMixerNode, format: Self.format)
+        monitor.volume = 0.8
         configObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
         ) { [weak self] _ in
@@ -94,20 +86,21 @@ final class Playback: @unchecked Sendable {
                 local.schedule(deadline: .now() + interval, repeating: interval)
             }
             if pattern.follow != next.follow { halt() }
-            self.solos = solos
             pattern = next
-            engine.mainMixerNode.outputVolume = next.master
-            for i in pattern.pads.indices where !audible(i) { nodes[i].stop() }
+            rack.set(next, solos: solos)
+            if !clock.running { rack.tempo(Double(next.tempo)) }
+            monitor.volume = next.master
         }
     }
 
-    func install(_ buffer: AVAudioPCMBuffer?, on i: Int) {
+    func install(_ clip: Clip?, on i: Int) {
         queue.async { [self] in
-            nodes[i].stop()
-            buffers[i] = buffer
-            if buffer != nil { prepare() }
+            rack.install(clip, slot: i)
+            if clip != nil { prepare() }
         }
     }
+
+    func activate() { queue.async { self.prepare() } }
 
     private func prepare(silent: Bool = false) {
         if engine.isRunning && !needsReconnect { return }
@@ -120,15 +113,11 @@ final class Playback: @unchecked Sendable {
             try session.setActive(true)
             if needsReconnect {
                 engine.stop()
-                nodes.forEach { $0.stop() }
+                monitor.stop(); rack.stop()
                 let out = engine.outputNode.inputFormat(forBus: 0)
                 if out.channelCount > 0 && out.sampleRate > 0 {
                     engine.connect(engine.mainMixerNode, to: engine.outputNode, format: out)
                 }
-                for node in nodes {
-                    engine.connect(node, to: engine.mainMixerNode, format: Self.format)
-                }
-                engine.mainMixerNode.outputVolume = pattern.master
                 needsReconnect = false
             }
             if !engine.isRunning { try engine.start() }
@@ -141,61 +130,27 @@ final class Playback: @unchecked Sendable {
     func reconfigure() {
         queue.async { [self] in
             engine.stop()
-            nodes.forEach { $0.stop() }
+            monitor.stop(); rack.stop()
             needsReconnect = true
             if local != nil || clock.running { prepare(silent: true) }
         }
     }
 
-    private func audible(_ i: Int) -> Bool { !pattern.pads[i].muted && (solos.isEmpty || solos.contains(i)) }
-
-    private func play(_ i: Int, velocity: Int = 127, time: UInt64 = 0, sequenced: Bool = false) {
-        guard let buffer = buffers[i] else { return }
-        if i < 16 && !audible(i) { return }
+    private func play(_ i: Int, velocity: Int = 127, time: UInt64 = 0) {
         prepare()
-        guard engine.isRunning else { return }
-        if sequenced { loopVoices.insert(i) } else { loopVoices.remove(i) }
-        let node = nodes[i]
-        node.volume = i == 16 ? 1 : pattern.pads[i].volume * Float(velocity) / 127
-        let when = time > mach_absolute_time() ? AVAudioTime(hostTime: time) : nil
-        node.scheduleBuffer(buffer, at: when, options: .interrupts)
-        if !node.isPlaying { node.play() }
-        if i < 16 && pattern.destination.local { report?(.hit(i)) }
+        if rack.start(i+pattern.offset, velocity: velocity) { report?(.hit(i)) }
     }
 
-    // Separate pitch-shifted sample voices keep the sequencer's pad nodes independent.
     func key(_ note: Int, sample: Int, root: Int, velocity: Int) {
         queue.async { [self] in
-            guard let buffer = buffers[sample], audible(sample) else { return }
             prepare()
-            guard engine.isRunning else { return }
-            let slot = heldKeys[note] ?? keys.indices.first { !heldKeys.values.contains($0) } ?? 0
-            heldKeys = heldKeys.filter { $0.value != slot }
-            heldKeys[note] = slot
-            keys[slot].stop()
-            var interval = note - root
-            while interval > 24 { interval -= 12 }
-            while interval < -24 { interval += 12 }
-            speeds[slot].rate = pow(2, Float(interval)/12)
-            keys[slot].volume = pattern.pads[sample].volume * Float(velocity)/254
-            keys[slot].scheduleBuffer(buffer, at: nil)
-            keys[slot].play()
+            rack.start(sample+pattern.offset,velocity:velocity/2,key:note,transpose:note-root)
         }
     }
 
-    func keyOff(_ note: Int) {
-        queue.async { [self] in
-            if let slot = heldKeys.removeValue(forKey: note) { keys[slot].stop() }
-        }
-    }
-
-    func keysOff() {
-        queue.async { [self] in
-            for slot in heldKeys.values { keys[slot].stop() }
-            heldKeys.removeAll()
-        }
-    }
-
+    func keyOff(_ note: Int) { queue.async { self.rack.keyOff(note) } }
+    func keysOff() { queue.async { self.rack.keyOff(nil) } }
+    func up(_ index: Int) { queue.async { self.rack.up(index+self.pattern.offset) } }
     func trigger(_ index: Int) { queue.async { self.play(index) } }
 
     func preview(_ audio: ArraySlice<Float>, rate: Int, loop: Bool = false) throws {
@@ -203,18 +158,33 @@ final class Playback: @unchecked Sendable {
         queue.async { [self] in
             prepare()
             guard engine.isRunning else { return }
-            nodes[16].stop()
-            nodes[16].scheduleBuffer(buffer, at: nil, options: loop ? .loops : [])
-            nodes[16].play()
+            monitor.stop()
+            monitor.scheduleBuffer(buffer, at: nil, options: loop ? .loops : [])
+            monitor.play()
         }
     }
 
-    func silencePreview() { queue.async { self.nodes[16].stop() } }
+    func previewTime() -> Double? {
+        guard monitor.isPlaying, let ts = monitor.lastRenderTime,
+              let pos = monitor.playerTime(forNodeTime:ts), pos.sampleRate > 0 else { return nil }
+        return max(0,Double(pos.sampleTime)/pos.sampleRate)
+    }
+
+    func silencePreview() { queue.async { self.monitor.stop() } }
 
     private func fire(_ position: Int, time: UInt64 = 0) {
+        let tempo = local == nil ? clock.bpm : Double(pattern.tempo)
+        if let tempo { rack.tempo(tempo) }
+        if position % 16 == 0 { report?(.bar(AVAudioTime.seconds(forHostTime: time == 0 ? mach_absolute_time() : time))) }
         let previous = gate.state
         if gate.allows(position) {
-            for i in pattern.pads.indices where pattern.pads[i].active(position) { play(i, time: time, sequenced: true) }
+            for i in pattern.slots.indices {
+                let pad = pattern.slots[i]
+                let frozen = position % 16 == 0 && (pad.sound?.frozenBars ?? 0) > 0
+                guard pad.active(position) || frozen else { continue }
+                if rack.start(i,velocity:127,step:position,auto:frozen && !pad.active(position)),
+                   i/16 == pattern.bank { report?(.hit(i%16)) }
+            }
         }
         if previous != gate.state { report?(.gate(gate.state)) }
         report?(.step(position, local == nil ? clock.bpm : Double(pattern.tempo)))
@@ -239,22 +209,30 @@ final class Playback: @unchecked Sendable {
 
     func midi(_ events: [PerformanceEvent], host: UInt64) {
         queue.async { [self] in
+            if !engine.isRunning && events.contains(.start) { prepare() }
             let time = AVAudioTime.seconds(forHostTime: host == 0 ? mach_absolute_time() : host)
             for event in events {
-                if case let .conductor(state) = event { conductor = state; continue }
+                if case let .conductor(state) = event { conductor = state; rack.harmony(state); continue }
                 if case let .tracks(map) = event { tracks = map; continue }
                 if case let .selectedChannel(channel) = event {
                     selectedChannel = channel
                     continue
                 }
-                if case let .note(_, _, velocity) = event {
+                if case let .note(channel, number, velocity) = event {
+                    let token = channel*128+number
+                    if velocity == 0 {
+                        if let slot = midiGates.removeValue(forKey:token) { rack.up(slot) }
+                        continue
+                    }
                     var routing = pattern
                     if let track = tracks?.track(conductor?.target(pattern) ?? pattern.target) {
                         routing.target = track.channel
                         if track.kit || track.sliced { routing.base = track.root }
                     }
                     switch routing.route(event, selectedChannel: selectedChannel) {
-                    case .sample(let i): play(i, velocity: velocity, time: host)
+                    case .sample(let i):
+                        midiGates[token] = pattern.offset+i
+                        play(i,velocity:velocity,time:host)
                     case .feedback(let i): report?(.hit(i))
                     case nil: break
                     }
@@ -262,6 +240,7 @@ final class Playback: @unchecked Sendable {
                 }
                 guard pattern.follow else { continue }
                 if event == .start || event == .resume {
+                    if event == .start { rack.stop(sequenced:true) }
                     setWaiting(false)
                     local?.cancel()
                     local = nil
@@ -301,8 +280,7 @@ final class Playback: @unchecked Sendable {
         queue.async { [self] in
             gate.toggle(running: local != nil || clock.running)
             if gate.state == .muted {
-                for index in loopVoices { nodes[index].stop() }
-                loopVoices.removeAll()
+                rack.stop(sequenced: true)
             }
             report?(.gate(gate.state))
         }
@@ -313,7 +291,8 @@ final class Playback: @unchecked Sendable {
         local?.cancel()
         local = nil
         _ = clock.receive(.stop, seconds: 0)
-        nodes.forEach { $0.stop() }
+        midiGates.removeAll()
+        monitor.stop(); rack.stop()
         report?(.step(nil, nil))
     }
 

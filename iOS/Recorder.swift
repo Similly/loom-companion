@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import AVFoundation
+import LoomKit
 import Combine
 
 /// A queue of complete tap blocks avoids copying a 30-second buffer on every callback.
@@ -11,12 +12,15 @@ private final class Tape: @unchecked Sendable {
     private var peak: Float = 0
     let rate: Int
     let channel: Int
+    let history: History
 
-    init(rate: Int, channel: Int) { self.rate = rate; self.channel = channel }
+    init(rate: Int, channel: Int) { self.rate = rate; self.channel = channel; history = History(rate: rate) }
 
-    func append(_ buffer: AVAudioPCMBuffer) {
+    func append(_ buffer: AVAudioPCMBuffer, time: AVAudioTime) {
         let block = StudioFiles.mono(buffer, channel: channel)
         guard !block.isEmpty else { return }
+        let now = AVAudioTime.seconds(forHostTime: time.isHostTimeValid ? time.hostTime : mach_absolute_time())
+        block.withUnsafeBufferPointer { history.write($0.baseAddress!,nil,count:block.count,time:now) }
         let level = block.reduce(Float.zero) { max($0, abs($1)) }
         lock.lock()
         defer { lock.unlock() }
@@ -70,6 +74,7 @@ private final class Tape: @unchecked Sendable {
     var failure: ((String) -> Void)?
     private var engine: AVAudioEngine?
     private var tape: Tape?
+    var history: History? { active ? tape?.history : nil }
     private var meter: Task<Void, Never>?
     private var configObserver: NSObjectProtocol?
     private var reconfigureTask: Task<Void, Never>?
@@ -116,7 +121,7 @@ private final class Tape: @unchecked Sendable {
             rate = Int(format.sampleRate.rounded())
             if channel > channels { channel = 0 }
             let tap = Tape(rate: rate, channel: channel)
-            node.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in tap.append(buffer) }
+            node.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, time in tap.append(buffer, time: time) }
             engine = next
             tape = tap
             try next.start()

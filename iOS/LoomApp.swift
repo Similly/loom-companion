@@ -76,11 +76,14 @@ struct Desk: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if studio.page != .live || (vertical != .compact && !studio.fullPlay) {
+            if !(studio.page == .live && studio.fullPlay) && !(vertical == .compact && [.live,.sampler,.perform].contains(studio.page)) {
                 HStack(spacing: 10) {
                     Image(systemName: "waveform").font(.title2.bold()).foregroundStyle(Color.ember)
                     Text("LOOM-8").font(.system(size: 22, weight: .black, design: .rounded)).tracking(1)
                     Spacer()
+                    if studio.page != .sampler && studio.page != .perform {
+                        CaptureIndicator(session:studio.sampling,studio:studio)
+                    }
                     if recorder.active {
                         Button { studio.page = .record } label: {
                             Image(systemName: recorder.recording ? "record.circle.fill" : "mic.fill").foregroundStyle(.red)
@@ -116,13 +119,15 @@ struct Desk: View {
                         ProgressView(value: bank.progress)
                     }.padding(.horizontal).padding(.bottom, 8)
                 }
-                if [.live, .sequence, .mix].contains(studio.page) {
+                if [.live, .sampler, .sequence, .mix, .perform].contains(studio.page) {
                     Transport(studio: studio, bank: bank)
                 }
             }
             Group {
                 switch studio.page {
                 case .live: Live(studio: studio, bank: bank)
+                case .sampler: Sampler(studio:studio,session:studio.sampling,rec:recorder)
+                case .perform: Perform(studio:studio,session:studio.sampling)
                 case .sequence: StepGrid(studio: studio)
                 case .mix: Mixer(studio: studio)
                 case .record: Capture(rec: recorder)
@@ -134,10 +139,10 @@ struct Desk: View {
                 Divider()
                 HStack(spacing: 0) {
                     tab(.live, "Play", "square.grid.2x2.fill")
+                    tab(.sampler, "Sampler", "waveform")
                     tab(.sequence, "Sequencer", "rectangle.grid.3x2.fill")
+                    tab(.perform, "Perform", "dial.medium")
                     tab(.mix, "Mix", "slider.vertical.3")
-                    tab(.record, "Aufnahme", "waveform")
-                    tab(.library, "Takes", "square.stack.3d.up.fill")
                 }.padding(.top, 8)
             }
         }
@@ -177,7 +182,11 @@ struct Desk: View {
             UIApplication.shared.isIdleTimerDisabled = busy
         }
         .onChange(of: phase) { _, next in
-            if next != .active { bank.releaseAll() }
+            if next != .active {
+                bank.releaseAll()
+                studio.player.rack.effect(nil)
+                if studio.sampling.freezing { studio.sampling.cancel() } else { studio.sampling.finish() }
+            }
             if next == .background { recorder.stop(); studio.player.stop(); studio.save() }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { event in
@@ -211,5 +220,27 @@ struct Desk: View {
                 Text(text).font(.caption.weight(.medium))
             }.frame(maxWidth: .infinity, minHeight: 49).contentShape(Rectangle())
         }.foregroundStyle(studio.page == page ? Color.ember : .secondary)
+    }
+}
+
+private struct CaptureIndicator: View {
+    @ObservedObject var session: SamplingSession
+    @ObservedObject var studio: Studio
+    var body: some View {
+        if let target = session.target {
+            Button { studio.page = .sampler } label: {
+                Label(SamplingSession.label(target),systemImage:"record.circle.fill").mono(11).foregroundStyle(.red)
+            }
+        } else if studio.page == .live && (studio.recorder.active || session.source == .app) {
+            Menu {
+                ForEach([1,2,4,8],id:\.self) { n in
+                    Button(n == 1 ? "Letzten Takt sichern" : "Letzte \(n) Takte sichern") {
+                        session.bars = n
+                        session.skip()
+                        studio.page = .sampler
+                    }
+                }
+            } label: { Image(systemName:"gobackward").frame(width:30,height:38) }.accessibilityLabel("Skip Back")
+        }
     }
 }

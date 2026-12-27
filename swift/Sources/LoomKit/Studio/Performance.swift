@@ -9,7 +9,7 @@ public enum PerformanceEvent: Sendable, Equatable {
     case note(channel: Int, number: Int, velocity: Int)
 
     /// Extract only live events. A SysEx payload word can look exactly like a Note On.
-    public static func decode(_ words: [UInt32]) -> [Self] {
+    public static func decode(_ words: [UInt32], releases: Bool = false) -> [Self] {
         var i = 0, events: [Self] = []
         while i < words.count {
             let word = words[i], type = word >> 28
@@ -25,6 +25,8 @@ public enum PerformanceEvent: Sendable, Equatable {
                 case 0xF2: events.append(.position(a + b * 128))
                 default: break
                 }
+            } else if releases && type == 2 && (status >> 4 == 8 || (status >> 4 == 9 && b == 0)) {
+                events.append(.note(channel:(status & 15)+1,number:a,velocity:0))
             } else if type == 2, status >> 4 == 9, b > 0 {
                 events.append(.note(channel: (status & 15) + 1, number: a, velocity: b))
             }
@@ -72,6 +74,12 @@ public struct BeatClock: Sendable {
 }
 
 public struct Pad: Codable, Equatable, Sendable {
+    public var sound: Sound?
+    public var locks: [Int:StepSound]?
+    public var settings: Sound {
+        get { sound ?? Sound() }
+        set { sound = newValue }
+    }
     public var take: UUID?
     public var slice: Int?
     public var volume: Float = 0.8
@@ -124,7 +132,23 @@ public struct PadNote: Equatable, Sendable {
 }
 
 public struct Performance: Codable, Sendable, Equatable {
-    public var pads = Array(repeating: Pad(), count: 16)
+    public var slots = Array(repeating: Pad(), count: 64)
+    public var bank = 0
+    public var offset: Int { bank * 16 }
+    public var pads: [Pad] {
+        get { Array(slots[offset..<(offset+16)]) }
+        set { if newValue.count == 16 { slots.replaceSubrange(offset..<(offset+16), with: newValue) } }
+    }
+    public mutating func transfer(_ from: Int, to: Int, move: Bool) {
+        guard slots.indices.contains(from), slots.indices.contains(to), from != to else { return }
+        slots[to] = slots[from]
+        for k in stored.indices { stored[k][to] = stored[k][from] }
+        if move { clearSlot(from) }
+    }
+    public mutating func clearSlot(_ i: Int) {
+        slots[i] = Pad()
+        for k in stored.indices { stored[k][i] = 0 }
+    }
     public var channel = 8
     public var destination: PadDestination = .samples
     public var inputEnabled = false
@@ -134,27 +158,33 @@ public struct Performance: Codable, Sendable, Equatable {
     public var master: Float = 0.8
     public var length = 16
     public var variant = 0
-    private var stored = Array(repeating: Array(repeating: UInt64(0), count: 16), count: 4)
+    private var stored = Array(repeating: Array(repeating: UInt64(0), count: 64), count: 4)
 
     public mutating func select(_ slot: Int, copy: Bool = false) {
         guard stored.indices.contains(slot), slot != variant else { return }
-        stored[variant] = pads.map(\.steps)
+        stored[variant] = slots.map(\.steps)
         if !copy {
-            for i in pads.indices { pads[i].steps = stored[slot][i] }
+            for i in slots.indices { slots[i].steps = stored[slot][i] }
+        }
+        if copy {
+            for i in slots.indices {
+                guard var locks = slots[i].locks else { continue }
+                for j in 0..<64 { locks[slot*64+j] = locks[variant*64+j] }
+                slots[i].locks = locks
+            }
         }
         variant = slot
     }
 
     public mutating func clearPad(_ index: Int) {
-        pads[index] = Pad()
-        for slot in stored.indices { stored[slot][index] = 0 }
+        clearSlot(index + offset)
     }
 
     public var hasSteps: Bool {
         let mask: UInt64 = length == 64 ? .max : (1 << length) - 1
         return pads.contains { $0.take != nil && $0.steps & mask != 0 }
     }
-    private enum Legacy: String, CodingKey { case mode }
+    private enum Legacy: String, CodingKey { case mode, pads }
     public var target = 16
     public var velocity = 100
     public var base = 36
@@ -163,7 +193,15 @@ public struct Performance: Codable, Sendable, Equatable {
     public init(from decoder: Decoder) throws {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        pads = try c.decode([Pad].self, forKey: .pads)
+        if let all = try c.decodeIfPresent([Pad].self, forKey: .slots) {
+            guard all.count == 64 else { throw DecodingError.dataCorruptedError(forKey: .slots, in: c, debugDescription: "Pad count") }
+            slots = all
+        } else {
+            let previous = try decoder.container(keyedBy: Legacy.self).decode([Pad].self, forKey: .pads)
+            if previous.count == 16 { pads = previous }
+            else if !previous.isEmpty { throw DecodingError.dataCorruptedError(forKey: .slots, in: c, debugDescription: "Legacy pads") }
+        }
+        bank = min(3,max(0,try c.decodeIfPresent(Int.self, forKey: .bank) ?? 0))
         tempo = try c.decode(Int.self, forKey: .tempo)
         let old = try decoder.container(keyedBy: Legacy.self).decodeIfPresent(String.self, forKey: .mode)
         destination = try c.decodeIfPresent(PadDestination.self, forKey: .destination) ?? (old == "controller" ? .hardware : .samples)
@@ -174,7 +212,7 @@ public struct Performance: Codable, Sendable, Equatable {
         if let n = try c.decodeIfPresent(Int.self, forKey: .length), [16,32,64].contains(n) { length = n }
         if let v = try c.decodeIfPresent(Int.self, forKey: .variant), (0...3).contains(v) { variant = v }
         if let data = try c.decodeIfPresent([[UInt64]].self, forKey: .stored),
-           data.count == 4 && data.allSatisfy({ $0.count == 16 }) { stored = data }
+           data.count == 4 && data.allSatisfy({ [16,64].contains($0.count) }) { stored = data.map { $0 + Array(repeating: 0, count: 64-$0.count) } }
         channel = try c.decodeIfPresent(Int.self, forKey: .channel) ?? 8
         target = try c.decodeIfPresent(Int.self, forKey: .target) ?? 16
         velocity = try c.decodeIfPresent(Int.self, forKey: .velocity) ?? 100
@@ -194,11 +232,11 @@ public struct Performance: Codable, Sendable, Equatable {
 
     public func route(_ event: PerformanceEvent, selectedChannel: Int? = nil) -> NoteAction? {
         guard case let .note(ch, number, velocity) = event, velocity > 0 else { return nil }
-        if inputEnabled && (channel == 0 || ch == channel) && pads.indices.contains(number - inputBase) {
+        if inputEnabled && (channel == 0 || ch == channel) && (0..<16).contains(number - inputBase) {
             return .sample(number - inputBase)
         }
         let feedback = target == 16 ? selectedChannel ?? 16 : target
-        if destination.remote && (ch == feedback || ch == target) && pads.indices.contains(number - base) {
+        if destination.remote && (ch == feedback || ch == target) && (0..<16).contains(number - base) {
             return .feedback(number - base)
         }
         return nil

@@ -17,7 +17,7 @@ struct Melody: View {
     @State private var fingers = [Int]()
     private var compact: Bool { vertical == .compact }
     private var p: Performance { studio.project.performance }
-    private var cond: Conductor? { p.destination.remote ? bank.conductor : nil }
+    private var cond: Conductor? { p.destination.remote || p.pads[studio.selected].settings.follow ? bank.conductor : nil }
     private var direct: Bool { cond?.direct(p) == true }
     private var leads: Bool { direct || (track != nil && cond?.leader == track?.id) }
     private var h: Harmony {

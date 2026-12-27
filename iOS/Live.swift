@@ -2,7 +2,7 @@
 import SwiftUI
 import LoomKit
 
-private func ink(_ index: Int) -> Color {
+func ink(_ index: Int) -> Color {
     [Color.ember, .jade, Color(red: 0.54, green: 0.72, blue: 1), Color(red: 0.87, green: 0.63, blue: 1)][index % 4]
 }
 private func number(_ index: Int) -> String { String(format: "%02d", index+1) }
@@ -456,7 +456,7 @@ private struct PadView: View {
     private func touch(_ down: Bool) {
         hold?.cancel()
         pressed = down && (local || (bank.firmware != nil && !bank.busy))
-        if !down { bank.release(index); return }
+        if !down { bank.release(index); if local { studio.player.up(index) }; return }
         if p.destination.remote { bank.press(index, pattern: p, offset: offset) }
         guard local else { return }
         studio.selected = index
@@ -480,7 +480,7 @@ private struct PadView: View {
             HStack {
                 Text(number(index)).mono(11)
                 Spacer()
-                if studio.pending.contains(index) { ProgressView().controlSize(.mini) }
+                if studio.pending.contains(index+p.offset) { ProgressView().controlSize(.mini) }
                 else if !filled { Image(systemName: "plus") }
                 else if local && pad.muted { Image(systemName: "speaker.slash.fill") }
                 else { Circle().fill(lit ? Color.black : color).frame(width: 7, height: 7) }
@@ -526,6 +526,7 @@ struct StepGrid: View {
     private var p: Performance { studio.project.performance }
     private var barMask: UInt64 { UInt64(0xffff) << (bar * 16) }
     private let letters = ["A","B","C","D"]
+    @State private var editedStep: Int?
     private var selected: Int { studio.selected }
     private var tracks: [Int] { p.pads.indices.filter { studio.take(for: $0) != nil } }
 
@@ -539,6 +540,7 @@ struct StepGrid: View {
     }
     private var patterns: some View {
         HStack(spacing: 6) {
+            Text("PAT").mono(10).foregroundStyle(.secondary)
             ForEach(0..<4, id: \.self) { slot in
                 Button {
                     studio.project.performance.select(slot)
@@ -583,6 +585,7 @@ struct StepGrid: View {
 
     private var grid: some View {
         VStack(spacing: 10) {
+            BankStrip(studio:studio).onChange(of:p.bank) { _,_ in undo = nil }
             patterns
             if p.length > 16 {
                 Picker("Takt", selection: $bar) {
@@ -657,11 +660,22 @@ struct StepGrid: View {
                             .foregroundStyle(on ? Color.black : .primary)
                             .background(on ? ink(selected) : .primary.opacity(n%4 == 0 ? 0.21 : 0.085), in: RoundedRectangle(cornerRadius: 9))
                             .overlay { if studio.playing == step { RoundedRectangle(cornerRadius: 9).stroke(Color.primary, lineWidth: 2) } }
+                    }.contextMenu {
+                        Button("Step-Klang") { editedStep = p.variant*64+step }
+                    }.overlay(alignment:.topTrailing) {
+                        if p.pads[selected].locks?[p.variant*64+step] != nil {
+                            Circle().fill(Color.jade).frame(width:6,height:6).padding(3).allowsHitTesting(false)
+                        }
                     }.accessibilityIdentifier("step-\(step)").accessibilityValue(on ? "Ein" : "Aus")
                 }
             }
         }.padding(12).background(Color.panel, in: RoundedRectangle(cornerRadius: 17))
             .overlay { RoundedRectangle(cornerRadius: 17).stroke(ink(selected).opacity(0.35)) }
+            .sheet(isPresented:Binding(get:{editedStep != nil},set:{if !$0 {editedStep = nil}})) {
+                if let step = editedStep {
+                    StepEdit(studio:studio,slot:p.offset+selected,step:step,value:p.pads[selected].locks?[step] ?? StepSound())
+                }
+            }
     }
 }
 
@@ -681,7 +695,7 @@ private struct TrackLine: View {
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(studio.take(for: index)?.name ?? "").font(.subheadline.bold()).lineLimit(1)
-                    Text(pad.muted ? "MUTE" : studio.solos.contains(index) ? "SOLO" : "PAD " + number(index)).mono(9).opacity(0.7)
+                    Text(pad.muted ? "MUTE" : studio.solos.contains(index+studio.project.performance.offset) ? "SOLO" : "PAD " + number(index)).mono(9).opacity(0.7)
                 }.padding(.leading, 7).frame(width: 78, height: 46, alignment: .leading)
                     .background(active ? color.opacity(0.16) : Color.panel, in: RoundedRectangle(cornerRadius: 9))
                     .foregroundStyle(active ? color : .primary)
@@ -699,7 +713,7 @@ private struct TrackLine: View {
                         .frame(height: 46).contentShape(Rectangle())
                 }.accessibilityLabel("Pad \(index+1), Step \(step+1)").accessibilityValue(on ? "Ein" : "Aus")
             }
-        }.opacity(pad.muted || (!studio.solos.isEmpty && !studio.solos.contains(index)) ? 0.48 : 1)
+        }.opacity(pad.muted || (!studio.solos.isEmpty && !studio.solos.contains(index+studio.project.performance.offset)) ? 0.48 : 1)
     }
 }
 
@@ -717,12 +731,13 @@ struct Mixer: View {
                 Text(studio.outputRoute.isEmpty ? "Systemausgang" : studio.outputRoute)
                     .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }.panel()
+            BankStrip(studio:studio)
             HStack {
                 Caption("Samples")
                 Spacer()
                 Button("Alle hörbar") {
                     studio.solos.removeAll()
-                    for i in 0..<16 { studio.project.performance.pads[i].muted = false }
+                    for i in 0..<64 { studio.project.performance.slots[i].muted = false }
                 }.font(.subheadline)
             }
             ScrollView {
@@ -730,14 +745,15 @@ struct Mixer: View {
                     ForEach(0..<16, id: \.self) { i in
                         if let take = studio.take(for: i) { channel(i, name: take.name) }
                     }
-                    Button("Samples belegen") { studio.page = .live }.padding()
+                    Button("Samples belegen") { studio.page = .sampler }.padding()
                 }
             }
         }.padding(.horizontal, 14)
     }
     private func channel(_ i: Int, name: String) -> some View {
         let pad = studio.project.performance.pads[i]
-        let solo = studio.solos.contains(i)
+        let slot = i+studio.project.performance.offset
+        let solo = studio.solos.contains(slot)
         return HStack(spacing: 9) {
             Button { studio.player.trigger(i) } label: {
                 VStack(alignment: .leading, spacing: 4) {
@@ -748,14 +764,14 @@ struct Mixer: View {
             Slider(value: $studio.project.performance.pads[i].volume, in: 0...1).tint(ink(i)).accessibilityLabel("Pegel \(name)")
             Button("M") {
                 studio.project.performance.pads[i].muted.toggle()
-                if solo { studio.solos.remove(i) }
+                if solo { studio.solos.remove(slot) }
             }
                 .mono(14).frame(width: 38, height: 40).foregroundStyle(pad.muted ? Color.black : .primary)
                 .background(pad.muted ? Color.ember : .primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityLabel("Mute \(name)").accessibilityValue(pad.muted ? "Ein" : "Aus")
             Button("S") {
-                if solo { studio.solos.remove(i) }
-                else { studio.project.performance.pads[i].muted = false; studio.solos.insert(i) }
+                if solo { studio.solos.remove(slot) }
+                else { studio.project.performance.pads[i].muted = false; studio.solos.insert(slot) }
             }.mono(14).frame(width: 38, height: 40).foregroundStyle(solo ? Color.black : .primary)
                 .background(solo ? Color.jade : .primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityLabel("Solo \(name)").accessibilityValue(solo ? "Ein" : "Aus")

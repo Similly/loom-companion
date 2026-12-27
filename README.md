@@ -2,9 +2,11 @@
 
 ## Native iPhone-App
 
-Im Branch `ios` liegt die SwiftUI-App für iOS 17 und neuer. **[Loom8.xcodeproj](Loom8.xcodeproj)** in Xcode öffnen, ein Signing-Team wählen und das iPhone als Ziel einstellen. Der FM-1 kann die 16 iPhone-Pads per USB-MIDI spielen und ihren Sequenzer mit MIDI Clock steuern. Mit dem Firmware-Build **LOOM-8 0.44-USB3** gibt der FM-1 den Stereo-Ton der App außerdem direkt über USB am Kopfhörerausgang aus, während die zehn USB-Aufnahmekanäle unverändert bleiben.
+Im Branch `ios` liegt die SwiftUI-App für iOS 17 und neuer. **[Loom8.xcodeproj](Loom8.xcodeproj)** in Xcode öffnen, ein Signing-Team wählen und das iPhone als Ziel einstellen. Der FM-1 kann die 16 Pads der aktiven iPhone-Bank per USB-MIDI spielen und ihren Sequenzer mit MIDI Clock steuern. Mit dem Firmware-Build **LOOM-8 0.44-USB3** gibt der FM-1 den Stereo-Ton der App außerdem direkt über USB am Kopfhörerausgang aus, während die zehn USB-Aufnahmekanäle unverändert bleiben.
 
 **Live spielen** · Unter **Play** links das Instrument wählen. Mit **FM-1 · Aktiver Spur folgen** wechselt die App zwischen Kit, Slices, Keyboard und Akkorden. Wähle am Gerät **COND** für die direkte Akkordeingabe mit [USB3](https://github.com/Similly/fm1-loom/blob/usb-monitor/docs/USB-MONITOR.md). Die grüne Leiste zeigt die aktuelle Harmonie und öffnet die Spurübersicht. Aufnahme und Wiedergabe bleiben beim FM-1.
+
+**Sampler** · Leeres Pad zum Aufnehmen halten. Vier Banken bieten 64 Pads. **Skip Back** holt abgeschlossene Takte zurück, **Freeze** nimmt ab der nächsten Eins auf. **Perform** bearbeitet den App-Mix und speichert ihn per Resampling auf einem neuen Pad. [Sampling mit dem FM-1](docs/IPHONE.md#fm-1-samplen-und-spuren-freimachen)
 
 **Erster Loop** · Unter **Play → iPhone · Samplebank → Pads** die Kick auswählen, **Steps** öffnen und 1, 5, 9 und 13 einschalten. Ohne angeschlossenen FM-1 auf Play tippen. Mit Auto-Sync am FM-1 starten. Im **Mix** die einzelnen Samples regeln. Über **Samples zusätzlich spielen** kombinierst du FM-1 und lokale Samples. Der Sample-Loop läuft unabhängig weiter.
 

@@ -130,7 +130,7 @@ public final class CoreMIDITransport: SysExTransport, @unchecked Sendable {
         let callback = live
         lock.unlock()
         if let callback {
-            var events = PerformanceEvent.decode(words)
+            var events = PerformanceEvent.decode(words, releases:true)
             for msg in msgs where msg.count == 7 && msg.starts(with: [0xF0, 0x7D, 0x50, 0x44, 2]) && msg[5] <= 16 {
                 events.insert(.selectedChannel(Int(msg[5])), at: 0)
             }

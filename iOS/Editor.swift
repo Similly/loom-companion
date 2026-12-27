@@ -16,6 +16,12 @@ struct Editor: View {
     @State private var pad = 0
     @State private var selectedMarker: Int?
     @State private var previewLoop = false
+    @State private var previewRange: Range<Int>?
+    @State private var repeating = false
+    @State private var cursor: Int?
+    @State private var tempo = 120.0
+    @State private var zoom: CGFloat = 1
+    @State private var scroll = 0.0
 
     var body: some View {
         NavigationStack {
@@ -39,11 +45,12 @@ struct Editor: View {
         }
         .task {
             pad = studio.selected
+            tempo = studio.bpm ?? Double(studio.project.performance.tempo)
             let current = take
             do {
                 let (samples, envelope) = try await Task.detached {
                     let data = try StudioFiles.read(current)
-                    let bin = max(1, data.count / 900)
+                    let bin = max(1, data.count / 6400)
                     let envelope = stride(from: 0, to: data.count, by: bin).map { i in
                         data[i..<min(i+bin, data.count)].reduce(Float.zero) { max($0, abs($1)) }
                     }
@@ -53,6 +60,12 @@ struct Editor: View {
                 peaks = envelope
             } catch { studio.error = error.localizedDescription }
         }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for:.milliseconds(33))
+                cursor = playhead()
+            }
+        }
         .confirmationDialog("Belegungen auf Pads 1–\(min(16, take.starts.count - firstSlice)) ersetzen?",
                             isPresented: $replace, titleVisibility: .visible) {
             Button("Slices verteilen") {
@@ -61,7 +74,7 @@ struct Editor: View {
                     studio.assign(take, to: k-firstSlice, slice: k)
                 }
                 studio.selected = 0
-                studio.page = .live
+                studio.page = .sampler
                 dismiss()
             }
         }
@@ -85,7 +98,15 @@ struct Editor: View {
         studio.update(take)
     }
 
+    private func playhead() -> Int? {
+        guard let range = previewRange, let t = studio.player.previewTime(), !range.isEmpty else { return nil }
+        let n = Int(t*Double(take.rate))
+        guard repeating || n < range.count else { return nil }
+        return range.lowerBound + n%range.count
+    }
+
     private func preview(_ range: Range<Int>, loop: Bool = false) {
+        previewRange = range; repeating = loop
         do { try studio.player.preview(audio[range], rate: take.rate, loop: loop) }
         catch { studio.error = error.localizedDescription }
     }
@@ -97,7 +118,14 @@ struct Editor: View {
                 Spacer()
                 Text(String(format: "%.3f s  /  %d Hz", take.duration, take.rate)).mono()
             }
-            Wave(take: $take, peaks: peaks)
+            Wave(take:$take,peaks:peaks,zoom:$zoom,scroll:scroll,cursor:cursor)
+            if zoom > 1 {
+                HStack {
+                    Button("1×") { zoom = 1; scroll = 0 }
+                    Slider(value:$scroll,in:0...1)
+                    Text(String(format:"%.1f×",zoom)).mono()
+                }
+            }
             HStack {
                 Button { preview(take.bounds, loop: previewLoop) } label: { Image(systemName: "play.fill").frame(width: 38, height: 36) }
                 Button { studio.player.silencePreview() } label: { Image(systemName: "stop.fill").frame(width: 34, height: 36) }
@@ -129,8 +157,24 @@ struct Editor: View {
                 Spacer()
                 Button("Auto") { analyze(pitch: false) }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(detecting)
             }
+            HStack {
+                Menu {
+                    ForEach([0.25,0.5,1.0,2.0,4.0],id:\.self) { beat in
+                        Button(beat == 4 ? "1 Takt" : "1/\(Int(4/beat))") {
+                            take.markers = SliceGrid.markers(take.bounds,rate:take.rate,bpm:tempo,beats:beat)
+                        }
+                    }
+                } label: { Label("Grid",systemImage:"square.grid.3x3") }
+                Stepper("\(Int(tempo.rounded())) BPM",value:$tempo,in:30...300).font(.caption)
+                Button(cursor == nil ? "Tap ▶" : "Tap +") {
+                    if let frame = playhead(), frame > take.start && frame < take.end {
+                        var points = Array(take.starts.dropFirst())
+                        if points.count < 31 && !points.contains(frame) { points.append(frame); take.markers = points.sorted() }
+                    } else { preview(take.bounds) }
+                }.buttonStyle(.bordered).frame(minWidth:76)
+            }
             HStack { Text("Sensitivität").font(.caption); Slider(value: $sensitivity) }
-            Text("In die Wellenform tippen, um einen Schnitt zu setzen oder zu entfernen. Die äußeren Griffe verschieben den Ausschnitt.").font(.caption).foregroundStyle(.secondary)
+            Text("In die Wellenform tippen, um einen Schnitt zu setzen oder zu entfernen. Mit zwei Fingern zoomen. Marker verschieben oder bei laufender Vorschau mit Tap schneiden.").font(.caption).foregroundStyle(.secondary)
             if take.starts.count > 1 {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4)) {
                     ForEach(take.starts.indices, id: \.self) { k in
@@ -194,7 +238,7 @@ struct Editor: View {
             HStack {
                 Picker("Pad", selection: $pad) { ForEach(0..<16, id: \.self) { Text("Pad \($0+1)").tag($0) } }
                 Button("Sample zuweisen") {
-                    save(); studio.assign(take, to: pad); studio.page = .live; dismiss()
+                    save(); studio.assign(take, to: pad); studio.page = .sampler; dismiss()
                 }
             }
             if take.starts.count > 1 {
@@ -208,7 +252,15 @@ struct Editor: View {
             }
             Button {
                 save()
-                if studio.bank.readOK && !studio.bank.busy { studio.bank.add(take) }
+                let clip = take
+                Task {
+                    if studio.bank.firmware == nil { await studio.bank.connect() }
+                    if !studio.bank.readOK { await studio.bank.read() }
+                    if studio.bank.readOK {
+                        if studio.bank.slots.count >= 32 { studio.error = "Bank voll. Bitte einen Slot freimachen." }
+                        else { studio.bank.add(clip) }
+                    }
+                }
                 studio.page = .device
                 dismiss()
             } label: {
@@ -221,40 +273,63 @@ struct Editor: View {
 private struct Wave: View {
     @Binding var take: Take
     let peaks: [Float]
+    @Binding var zoom: CGFloat
+    let scroll: Double
+    let cursor: Int?
+    @State private var startZoom: CGFloat?
     @State private var handle: Int?
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
-            let scale = w / CGFloat(take.count)
-            let left = CGFloat(take.start)*scale, right = CGFloat(take.end)*scale
+            let scale = w * zoom / CGFloat(take.count)
+            let offset = CGFloat(scroll) * w * (zoom-1)
+            let left = CGFloat(take.start)*scale-offset, right = CGFloat(take.end)*scale-offset
             Canvas { ctx, size in
                 let h = size.height
                 let maximum = max(peaks.max() ?? 1, 0.001)
-                let dx = size.width / CGFloat(max(peaks.count, 1))
+                let dx = size.width * zoom / CGFloat(max(peaks.count, 1))
                 for (i,p) in peaks.enumerated() {
-                    let x = CGFloat(i) * dx
+                    let x = CGFloat(i) * dx-offset
+                    if x < -dx || x > size.width { continue }
                     let dy = max(0.5, CGFloat(p/maximum)*h*0.43)
                     ctx.fill(Path(CGRect(x: x, y: h/2-dy, width: max(dx,1), height: dy*2)),
                              with: .color(x >= left && x <= right ? .ember : .secondary.opacity(0.35)))
                 }
                 for mark in take.starts.dropFirst() {
-                    ctx.fill(Path(CGRect(x: CGFloat(mark)*scale, y: 0, width: 1.5, height: h)), with: .color(.jade))
+                    ctx.fill(Path(CGRect(x: CGFloat(mark)*scale-offset, y: 0, width: 1.5, height: h)), with: .color(.jade))
+                }
+                if let cursor {
+                    ctx.fill(Path(CGRect(x:CGFloat(cursor)*scale-offset,y:0,width:2,height:h)),with:.color(.white))
                 }
                 for x in [left,right] {
                     ctx.fill(Path(CGRect(x: x-1, y: 0, width: 2, height: h)), with: .color(.primary))
                     ctx.fill(Path(roundedRect: CGRect(x: x-5, y: h/2-14, width: 10, height: 28), cornerRadius: 4), with: .color(.primary))
                 }
-            }.background(.primary.opacity(0.04)).contentShape(Rectangle())
+            }.clipped().background(.primary.opacity(0.04)).contentShape(Rectangle())
+                .simultaneousGesture(MagnifyGesture().onChanged { v in
+                    if startZoom == nil { startZoom = zoom }
+                    zoom = min(24,max(1,(startZoom ?? 1)*v.magnification))
+                }.onEnded { _ in startZoom = nil })
                 .gesture(DragGesture(minimumDistance: 0).onChanged { g in
                     let a = abs(g.startLocation.x-left), b = abs(g.startLocation.x-right)
-                    if handle == nil { handle = min(a,b) < 19 ? (a < b ? 0 : 1) : 2 }
-                    let f = Int(g.location.x / max(scale, 0.0000001))
+                    guard startZoom == nil else { handle = nil; return }
+                    if handle == nil {
+                        handle = min(a,b) < 16 ? (a < b ? 0 : 1) : 2
+                        if handle == 2, let i = take.markers.firstIndex(where:{ abs(CGFloat($0)*scale-offset-g.startLocation.x)<10 && take.bounds.contains($0) }) { handle = i+3 }
+                    }
+                    let f = Int((g.location.x+offset) / max(scale, 0.0000001))
+                    if let handle, handle >= 3, abs(g.translation.width) > 3, take.markers.indices.contains(handle-3) {
+                        let j = handle-3
+                        let lo = j == 0 ? take.start : max(take.start,take.markers[j-1])
+                        let hi = j+1 == take.markers.count ? take.end : min(take.end,take.markers[j+1])
+                        if hi > lo+1 { take.markers[j] = max(lo+1,min(hi-1,f)) }
+                    }
                     if handle == 0 { take.start = min(take.end-1, max(0,f)) }
                     if handle == 1 { take.end = max(take.start+1, min(take.count,f)) }
                 }.onEnded { g in
                     defer { handle = nil }
-                    guard handle == 2, abs(g.translation.width) < 12 else { return }
-                    let f = Int(g.location.x / max(scale, 0.0000001))
+                    guard startZoom == nil, let handle, handle >= 2, abs(g.translation.width) <= 3 else { return }
+                    let f = Int((g.location.x+offset) / max(scale, 0.0000001))
                     guard take.bounds.contains(f) else { return }
                     var points = Array(take.starts.dropFirst())
                     if let nearest = points.min(by: { abs($0-f) < abs($1-f) }), CGFloat(abs(nearest-f))*scale < 7 {

@@ -94,7 +94,7 @@ struct Library: View {
                     Text("Nimm einen Sound auf oder importiere Audiodateien.")
                 } actions: {
                     Button("Aufnehmen") { studio.page = .record }
-                    Button("Drum-Pads laden") { studio.starter(); studio.page = .live }
+                    Button("Drum-Pads laden") { studio.starter(); studio.page = .sampler }
                 }
             } else {
                 List {
@@ -112,7 +112,7 @@ struct Library: View {
                                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                             }.foregroundStyle(.primary)
                             Menu {
-                                Button("Auf Pad \(studio.selected+1)") { studio.assign(take, to: studio.selected); studio.page = .live }
+                                Button("Auf Pad \(studio.selected+1)") { studio.assign(take, to: studio.selected); studio.page = .sampler }
                                 Button("WAV teilen") { studio.export(take) }
                                 Button("Löschen", role: .destructive) { deletion = take }
                             } label: { Image(systemName: "ellipsis").frame(width: 34, height: 44) }

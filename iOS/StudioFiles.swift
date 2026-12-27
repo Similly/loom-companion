@@ -15,6 +15,9 @@ struct Project: Codable {
 enum StudioFiles {
     static var folder: URL {
         #if DEBUG
+        if let folder = ProcessInfo.processInfo.environment["LOOM_SAMPLER_TEST"], UUID(uuidString:folder) != nil {
+            return URL.applicationSupportDirectory.appending(path:"Test-"+folder)
+        }
         if ProcessInfo.processInfo.arguments.contains("--cond-preview") {
             return URL.applicationSupportDirectory.appending(path: "LoomCondTest")
         }
@@ -30,7 +33,13 @@ enum StudioFiles {
     static func load() throws -> Project {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         guard FileManager.default.fileExists(atPath: index.path) else { return Project() }
-        let project = try JSONDecoder().decode(Project.self, from: Data(contentsOf: index))
+        let data = try Data(contentsOf:index)
+        let project = try JSONDecoder().decode(Project.self, from:data)
+        if let root = try JSONSerialization.jsonObject(with:data) as? [String:Any],
+           let old = root["performance"] as? [String:Any], old["pads"] != nil {
+            let backup = folder.appending(path:"studio-before-sampler.json")
+            if !FileManager.default.fileExists(atPath:backup.path) { try data.write(to:backup,options:.atomic) }
+        }
         guard project.performance.pads.count == 16, (40...260).contains(project.performance.tempo),
               project.takes.allSatisfy({ $0.start >= 0 && $0.end <= $0.count && $0.end > $0.start && $0.rate > 0 })
         else { throw StudioError("Die gespeicherte Session ist beschädigt.") }
