@@ -32,6 +32,15 @@ const server=http.createServer((req,res)=>{
  if(travel)await p.context().setOffline(true);await shot('play');
  // Simulate an iPhone web view that returns zero CSS safe-area insets.
  await p.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone'}));
+ for(const [width,height] of [[375,812],[390,844],[430,932]]){
+  await p.setViewportSize({width,height});
+  await p.evaluate(()=>window.dispatchEvent(new Event('resize')));
+  const link=await p.locator('#link').boundingBox();
+  assert.ok(link.y>=60&&link.x+link.width<=width);
+  assert.equal(await p.locator('#link').innerText(),'Connect FM-1');
+  assert.ok(await p.locator('#main').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
+  await shot('portrait-'+width)
+ }
  await p.setViewportSize({width:844,height:390});
  for(const [angle,side] of [[90,'left'],[-90,'right'],[90,'left']]){
   await p.evaluate(angle=>{

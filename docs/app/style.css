@@ -101,6 +101,12 @@ meter{width:100%;height:13px}
 }
 .dragging .stick{transition:none;box-shadow:0 0 0 4px #59c9ab44,0 0 18px #59c9ab80}
 @media(prefers-reduced-motion:reduce){.stick{transition:none}}
+@media(orientation:portrait){
+ :root[data-camera-top] #shell{padding-top:max(60px,env(safe-area-inset-top,0px))}
+ /* Keep the four rows and the pad actions together below the protected header. */
+ :root[data-camera-top] #main:has(.playBar):has(.pads){container-type:size}
+ :root[data-camera-top] #main:has(.playBar) .pad{max-height:max(64px,calc((100cqh - 162px)/4));padding:6px}
+}
 @media(orientation:landscape) and (max-height:540px){
  /* Keep the transport and tabs wide. Only the middle of the screen
     needs clearance for a camera, including the floating island. */

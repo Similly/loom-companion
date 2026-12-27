@@ -470,6 +470,8 @@ function cameraEdges(){
   const angle=window.orientation||screen.orientation?.angle;
   side=!phone||innerWidth<long-28?'system':angle===90?'left':angle===-90||angle===270?'right':'both'
  }
+ // Full-screen iPhone web views may also omit the top inset in portrait.
+ root.toggleAttribute('data-camera-top',phone&&innerHeight>innerWidth&&innerHeight>=long-48);
  root.dataset.camera=landscape.matches?side:'system'
 }
 window.addEventListener('resize',cameraEdges);
