@@ -5,9 +5,11 @@ import LoomKit
 
 struct BankStrip: View {
     @ObservedObject var studio: Studio
+    var samples = false
     var body: some View {
         HStack(spacing: 5) {
-            Text("BANK").mono(10).foregroundStyle(.secondary)
+            if samples { SampleBrowserButton(studio: studio).disabled(studio.sampling.capturing || studio.sampling.busy) }
+            else { Text("BANK").mono(10).foregroundStyle(.secondary) }
             ForEach(0..<4, id: \.self) { i in
                 let active = studio.project.performance.bank == i
                 Button { studio.changeBank(i) } label: {
@@ -170,7 +172,7 @@ struct Sampler: View {
             sampleHeader
             timing
             HStack {
-                BankStrip(studio:studio).disabled(!pressed.isEmpty)
+                BankStrip(studio:studio,samples:true).disabled(!pressed.isEmpty)
                 Button { moving.toggle(); clipboard = nil } label: {
                     Image(systemName:moving ? "checkmark.circle.fill" : "arrow.up.and.down.and.arrow.left.and.right")
                         .frame(width:36,height:34)
@@ -190,7 +192,7 @@ struct Sampler: View {
                     VStack(spacing:9) {
                         sampleHeader
                         timing
-                        BankStrip(studio:studio).disabled(!pressed.isEmpty)
+                        BankStrip(studio:studio,samples:true).disabled(!pressed.isEmpty)
                         Text(session.status.isEmpty ? "Leeres Pad zum Aufnehmen halten" : session.status)
                             .font(.caption).foregroundStyle(.secondary)
                         actions

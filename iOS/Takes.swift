@@ -85,6 +85,7 @@ struct Library: View {
                 Text("Takes").font(.title.bold())
                 Text("\(studio.project.takes.count)").mono().foregroundStyle(.secondary)
                 Spacer()
+                SampleBrowserButton(studio: studio)
                 Button { studio.importing = true } label: { Label("Import", systemImage: "square.and.arrow.down") }
             }.padding()
             if studio.project.takes.isEmpty {

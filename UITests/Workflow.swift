@@ -8,6 +8,30 @@ final class Workflow: XCTestCase {
         add(image)
     }
 
+    @MainActor func testFactory() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["LOOM_SAMPLER_TEST"] = UUID().uuidString
+        app.launch()
+        XCTAssertTrue(app.buttons["Sampler"].waitForExistence(timeout:10))
+        app.buttons["Sampler"].tap()
+        app.buttons["Samples"].firstMatch.tap()
+        let vocal = app.buttons["sample-817609-1"]
+        XCTAssertTrue(vocal.waitForExistence(timeout:5))
+        vocal.tap()
+        capture("Factory")
+        app.segmentedControls.buttons["Breaks"].tap()
+        app.buttons["sample-783949-1"].tap()
+        app.buttons["sample-load"].tap()
+        XCTAssertTrue(app.buttons["Samples"].firstMatch.waitForExistence(timeout:5))
+        app.buttons["Takes"].tap()
+        XCTAssertTrue(app.staticTexts["Light & Straight"].firstMatch.waitForExistence(timeout:4))
+        app.buttons["Samples"].firstMatch.tap()
+        vocal.tap()
+        app.buttons["Chop"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Zurücksetzen"].firstMatch.waitForExistence(timeout:5))
+    }
+
     @MainActor func testConductor() {
         continueAfterFailure = false
         let app = XCUIApplication()

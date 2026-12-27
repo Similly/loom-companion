@@ -8,6 +8,10 @@ Im Branch `ios` liegt die SwiftUI-App für iOS 17 und neuer. **[Loom8.xcodeproj]
 
 **Sampler** · Leeres Pad zum Aufnehmen halten. Vier Banken bieten 64 Pads. **Skip Back** holt abgeschlossene Takte zurück, **Freeze** nimmt ab der nächsten Eins auf. **Perform** bearbeitet den App-Mix und speichert ihn per Resampling auf einem neuen Pad. [Sampling mit dem FM-1](docs/IPHONE.md#fm-1-samplen-und-spuren-freimachen)
 
+**Samples** · In **Sampler → Samples** warten 76 offline verfügbare Clips. Tippe auf eine Zeile zum Vorhören und auf den Stern zum Merken. **Auf Pad** lädt eine Kopie auf das angezeigte freie Pad. **Chop** legt einen Take an und öffnet ihn mit editierbaren Schnittmarken. Die zehn Breaks mit BPM-Angabe laden im Loop-Modus mit Tempo-Sync. Starte sie per Pad oder Step. Die drei freien Breaks spielen als One-Shots.
+
+Die 30 [Originalquellen im Katalog](iOS/Crates.bundle/index.json) sind bei Freesound als [CC0](https://creativecommons.org/publicdomain/zero/1.0/) gekennzeichnet. Die Clips stammen aus den HQ-MP3-Vorschauen, geschnitten und pegelangepasst als Mono-WAV mit 32 kHz. Im Browser führt der Name neben dem ausgewählten Sound zur Quelle. Die Lizenzangabe bezieht sich auf die Aufnahmen. Persönlichkeitsrechte können unabhängig davon gelten.
+
 **Erster Loop** · Unter **Play → iPhone · Samplebank → Pads** die Kick auswählen, **Steps** öffnen und 1, 5, 9 und 13 einschalten. Ohne angeschlossenen FM-1 auf Play tippen. Mit Auto-Sync am FM-1 starten. Im **Mix** die einzelnen Samples regeln. Über **Samples zusätzlich spielen** kombinierst du FM-1 und lokale Samples. Der Sample-Loop läuft unabhängig weiter.
 
 **[Installation und Workflow](docs/IPHONE.md)** · [Umsetzungsplan](docs/IOS-PLAN.md) · [Originalprojekt](https://github.com/alenauta/loom-companion)

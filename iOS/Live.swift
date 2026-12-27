@@ -405,6 +405,7 @@ struct Live: View {
                             Image(systemName: "chevron.down").font(.caption)
                         }.foregroundStyle(.primary)
                         Spacer()
+                        SampleBrowserButton(studio: studio)
                         if let take = studio.take(for: studio.selected) {
                             Button { studio.editor = take } label: { Image(systemName: "waveform").frame(width: 36, height: 34) }
                                 .accessibilityLabel("Sample bearbeiten")
