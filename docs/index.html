@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOOM-8 Companion · iPhone &amp; M-VAVE FM-1</title>
+<meta name="description" content="Samples choppen, Akkorde spielen und zum FM-1 synchronisieren. Deutsche Anleitung für die iPhone-App, die optionale USB3-Firmware und deinen ersten Beat.">
+<meta name="theme-color" content="#f5f3ed">
+<link rel="icon" href="site/mark.svg">
+<link rel="stylesheet" href="site/style.css">
+<script defer src="site/site.js"></script>
+</head>
+<body id="top">
+<header><nav class="wrap" aria-label="Hauptmenü">
+<a class="brand" href="#top"><img src="site/mark.svg" width="32" height="32" alt="">LOOM-8 <span>Companion</span></a>
+<a href="#setup">Installation</a><a href="#guide">Guide</a><a href="#hilfe">Hilfe</a>
+<a class="git" href="https://github.com/Similly/loom-companion/tree/ios">GitHub ↗</a>
+</nav></header>
+<main>
+<section class="hero wrap">
+<div class="intro">
+<p class="tag"><i></i> M-VAVE FM-1 &nbsp;+&nbsp; iPhone</p>
+<h1>Dein FM-1.<br><em>Mehr Spielraum.</em></h1>
+<p class="lead">Choppe Vocals, spiele Akkorde und leg eine weitere Sample-Spur unter deinen Beat. Dein FM-1 gibt den Takt vor.</p>
+<div class="buttons"><a class="btn" href="#setup">Installation starten <b>↓</b></a><a class="textlink" href="#beat">Zum ersten Beat ↘</a></div>
+</div>
+<div class="art"><div class="disc"></div>
+<img class="phone back" src="site/Factory.png" alt="Sample-Bibliothek mit Wellenformen und Chop-Taste">
+<img class="phone front" src="site/Chords.png" alt="Play mit Akkordrad und sieben Akkordtasten">
+</div>
+</section>
+<div class="facts wrap"><span>76 <small>Offline-Samples</small></span><span>64 <small>Pads in 4 Banken</small></span><span>32 <small>Slices pro Take</small></span><span>8 <small>FM-1-Spuren per USB-MIDI</small></span></div>
+
+<section id="setup" class="wrap block">
+<div class="col"><p class="tag">01 / Installation</p><h2>Loslegen.</h2>
+<p>Zum Ausprobieren reicht die App. Für den gemeinsamen Kopfhörermix und die direkte Conductor-Steuerung brauchst du zusätzlich den USB3-Build auf dem FM-1.</p>
+<div class="index"><a href="#app">01 &nbsp; iPhone-App</a><a href="#firmware">02 &nbsp; Firmware</a><a href="#usb">03 &nbsp; USB &amp; Sync</a></div></div>
+<div>
+<article id="app">
+<p class="tag">01 &nbsp; / &nbsp; Mac · Xcode · iOS 17+</p><h3>App aufs iPhone laden</h3>
+<p>Installiere die App mit deinem Apple Account über Xcode. Du brauchst einen Mac mit Xcode 16 oder neuer, einer passenden iOS-Geräteunterstützung und einem USB-Datenkabel.</p>
+<a class="btn orange" href="https://github.com/Similly/loom-companion/archive/refs/heads/ios.zip">Xcode-Projekt laden <b>↓</b></a>
+<ol>
+<li><strong>Projekt öffnen.</strong> Entpacke die ZIP-Datei und öffne <code>Loom8.xcodeproj</code>. Lass die Ordner <code>swift</code> und <code>iOS</code> im Projektverzeichnis.</li>
+<li><strong>App signieren.</strong> Melde dich in den Xcode-Einstellungen unter Accounts bzw. Apple Accounts an. Wähle im Projekt unter <b>Targets → Loom8 → Signing &amp; Capabilities</b> dein Team und die automatische Signierung. Ist die Bundle-ID vergeben, verwende eine eigene eindeutige ID.</li>
+<li><strong>iPhone verbinden.</strong> Entsperre es und bestätige das Vertrauen zum Mac. Falls angefordert, aktiviere unter <b>Einstellungen → Datenschutz &amp; Sicherheit → Entwicklermodus</b> den Entwicklermodus. Bestätige nach dem Neustart.</li>
+<li><strong>Starten.</strong> Wähle in Xcode das Schema <b>Loom8</b> und dein iPhone als Ziel. Drücke <kbd>⌘ R</kbd>. Beende nach dem ersten Start die Debug-Sitzung und öffne LOOM-8 über das App-Symbol. Teste unter Sampler ein belegtes Pad.</li>
+</ol>
+<aside>Beim kostenlosen Personal Team erneuerst du die Signatur nach sieben Tagen mit <b>⌘ R</b>. Behalte Team und Bundle-ID bei. Löschen der App entfernt lokale Takes.</aside>
+<p class="links"><a href="https://developer.apple.com/xcode/">Xcode ↗</a> <a href="https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices">Gerätesignatur ↗</a> <a href="https://developer.apple.com/help/account/basics/about-your-developer-account">Apple Account ↗</a></p>
+</article>
+
+<article id="firmware">
+<p class="tag">02 &nbsp; / &nbsp; Optional · macOS</p><h3>LOOM-8 0.44-USB3 installieren</h3>
+<aside class="warn"><strong>Nur für den FM-1 Standard mit installiertem LOOM-8.</strong> Verwende diesen inoffiziellen Build nicht für die SD-Variante. Bei unbekannter Firmware oder unsicherem Modell hier stoppen. Ein abgebrochenes Update kann das Gerät unbrauchbar machen.</aside>
+<h4>1. Projekt und Samples sichern</h4>
+<p>Stoppe den Sequencer und speichere dein Projekt. Stelle <b>GLO → SEL → SETTINGS → USB PORT</b> auf <b>standard</b>. Verbinde den FM-1 per Datenkabel mit dem Mac. Erstelle in Chrome oder Edge ein vollständiges Backup inklusive Samples. Prüfe die gespeicherte Datei und schließe den Tab und alle MIDI-Apps.</p>
+<a class="btn" href="https://charlesvestal.github.io/fm1-loom/backup/">Backup öffnen <b>↗</b></a>
+<h4>2. USB3-Paket vorbereiten</h4>
+<p>Dieser Fork wird aus dem Quellcode gebaut. Der reguläre LOOM-8-Webinstaller liefert die Originalversion. Führe die Blöcke im selben Terminal aus. Gehe erst weiter, wenn der jeweilige Schritt fehlerfrei abgeschlossen ist.</p>
+<details><summary>Build-Anleitung für macOS</summary>
+<p>Du brauchst Git, Python 3 mit Pillow und libraqm, Rust ab 1.85 mit Cargo sowie Docker Desktop mit Unterstützung für Linux/amd64. Starte Docker. Klone den Fork in einem neuen Arbeitsordner.</p>
+<pre><code>git clone --branch usb-monitor https://github.com/Similly/fm1-loom.git
+cd fm1-loom
+git checkout --detach 11ec22ed96e84dca00a643f6a97165a09941b3dc
+git submodule update --init --recursive</code></pre>
+<p>Richte UPKR, die JieLi-Toolchain und das AC79-SDK wie in den <a href="https://github.com/Similly/fm1-loom/blob/usb-monitor/BUILDING.md">Build-Voraussetzungen</a> beschrieben ein. Bereits installierte Komponenten kannst du überspringen.</p>
+<pre><code>cargo install --locked --git https://github.com/exoticorn/upkr --rev a9e56d9d50d1f64cab7590f2c584a12b173e7715 upkr
+base/tools/get_toolchain.sh
+git clone https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git -b AC79NN_SDK_V1.2.1_2023-12-13 --depth 1 ~/fw-AC79_AIoT_SDK</code></pre>
+<p>Baue die Standardversion und lege Firmware und Ressourcen zusammen ab. Die lokal erzeugten Prüfsummen erkennen spätere Änderungen an diesen Dateien.</p>
+<pre><code>./build.sh --release 0.44-usb3
+mkdir -p build/usb-monitor
+cp app/build/loom-0.44-usb3.fwsc app/build/loom-0.44-usb3-res.bin build/usb-monitor/
+(cd build/usb-monitor &amp;&amp; shasum -a 256 loom-0.44-usb3.fwsc loom-0.44-usb3-res.bin &gt; SHA256SUMS)
+python3 -m venv build/installer
+build/installer/bin/python -m pip install mido python-rtmidi</code></pre>
+</details>
+<h4>3. Prüfen und installieren</h4>
+<p>Im vorbereiteten Ordner <code>fm1-loom</code> prüft dieser Befehl die lokalen Dateien und die Produktkennung, ohne auf das Gerät zu schreiben.</p>
+<pre><code>./Install-USB-Monitor.command --check</code></pre>
+<p>Erwarte zweimal <b>OK</b> und die Ausgabe <b>0.44-USB3 · FM-1 Standard</b>. Nur nach erfolgreicher Prüfung und mit gesichertem Backup den Installer starten.</p>
+<pre><code>./Install-USB-Monitor.command</code></pre>
+<p>Prüfe das angezeigte Gerät. Bestätige mit <kbd>y</kbd> und Enter. Lass Strom und USB bis zum Abschluss der Ressourcenübertragung und des Neustarts angeschlossen.</p>
+<h4>4. Version kontrollieren</h4>
+<p>Unter <b>GLO → SEL → SETTINGS</b> müssen <b>VERSION 0.44-USB3</b> und <b>USB RETURN</b> erscheinen. Die numerische Update-Kennung 0.44 allein genügt nicht.</p>
+<p class="links"><a href="https://github.com/Similly/fm1-loom/blob/usb-monitor/docs/USB-MONITOR.md">USB3-Dokumentation ↗</a><a href="#rueckweg">Zurück zur Standardversion ↓</a></p>
+</article>
+
+<article id="usb">
+<p class="tag">03 &nbsp; / &nbsp; Verbindung</p><h3>Beide Geräte zusammen hören</h3>
+<div class="signal">iPhone &nbsp; ⇄ &nbsp; USB &nbsp; ⇄ &nbsp; FM-1 &nbsp; → &nbsp; Kopfhörer</div>
+<ol>
+<li>Drehe <b>MASTER</b> herunter. Trenne den Mac und verbinde das entsperrte iPhone per USB-Datenkabel mit dem FM-1. Nutze bei Bedarf einen passenden USB-Hostadapter oder einen versorgten Hub. Kopfhörer am FM-1 anschließen.</li>
+<li>Wähle am FM-1 <b>USB PORT → standard</b>, <b>BT AUDIO → off</b> und <b>CLOCK → send</b>. Unter <b>USB RETURN</b> regelt ALGORITHM den iPhone-Anteil. Starte bei 50 %.</li>
+<li>Tippe in der App auf <b>FM-1 verbinden</b>, dann auf die BPM-Anzeige. Wähle <b>Taktquelle → FM-1 automatisch</b>. Lass den MIDI-Eingang auf <b>Aus</b>, wenn nur Start, Stop und Tempo folgen sollen.</li>
+<li>Spiele ein iPhone-Pad und einen FM-1-Sound. Erhöhe MASTER langsam. Drücke <b>PLAY am FM-1</b>. In der App sollte <b>FM-1 · synchron</b> stehen.</li>
+</ol>
+</article>
+</div>
+</section>
+
+<div class="dark" id="guide"><section class="wrap block">
+<div class="col"><p class="tag">02 / Praxis</p><h2>Spiel los.</h2><p>Die Patterns der acht Instrumente bleiben auf dem FM-1. Der iPhone-Sequencer spielt deine lokalen Samples dazu.</p>
+<img class="demo" src="site/Sequencer.png" alt="Sequencer in der Companion-App" loading="lazy"></div>
+<div>
+<details open id="beat" data-view="Sequencer"><summary>Dein erster Beat</summary>
+<p>Wähle unter <b>Play → iPhone · Samplebank → Pads</b> die Kick und tippe auf <b>Steps</b>. Wähle 16 Steps. Setze in jeder Zeile die orange markierten Schritte.</p>
+<div class="grid" aria-hidden="true"></div>
+<p>Kick auf <b>1, 5, 9, 13</b>. Snare auf <b>5 und 13</b>. Hat auf <b>3, 7, 11, 15</b>. Schalte <b>Loop an</b>. Drücke PLAY am FM-1 oder ohne Gerät die orange Starttaste in der App.</p>
+<p>Tippe auf einen Spurnamen zum Vorhören. Halte einen Step für <b>Step-Klang</b> gedrückt, um nur diesen Anschlag leiser zu machen.</p>
+</details>
+<details data-view="Factory"><summary>Vocals und Breaks choppen</summary>
+<p>Wähle zuerst eine freie Bank A–D. Öffne <b>Sampler → Samples</b>. Tippe in Soul, Scat, Preach oder Breaks auf einen Sound. Der Stern merkt ihn als Favoriten.</p>
+<p>Mit <b>Auf Pad</b> lädst du eine Kopie auf das angezeigte freie Pad. Für einzelne Silben wähle <b>Chop</b>. Nutze Auto für Anschläge, Tap für eigene Schnitte oder Grid für rhythmische Breaks. Höre die nummerierten Slices vor.</p>
+<p><b>Slices auf Pads verteilen</b> ersetzt Pads ab 01 der aktuellen Bank. Prüfe die Bank vor dem Bestätigen. Für die Slices 17–32 wählst du die zweite Gruppe und eine weitere freie Bank.</p>
+</details>
+<details data-view="Chords"><summary>FM-1 spielen und Akkorde aufnehmen</summary>
+<p>Tippe unter Play links auf das Instrument und wähle <b>FM-1 · Aktiver Spur folgen</b>. Gib den Spuren eigene MIDI-Kanäle. Die App wechselt mit der Spur zwischen Kit, Slices, Keys und Chords.</p>
+<p>Halte in Chords eine Stufe und ziehe mit dem zweiten Finger im Akkordrad. <b>Hold</b> hält den Akkord. Ein monophoner Synth spielt den Grundton.</p>
+<p>Für die Harmonie des ganzen Patterns wähle am FM-1 mit ALGORITHM nach T8 <b>COND</b>. Stelle unter EDIT Tonart, Skala und Hear-Spur ein. Deaktiviere Follow für direktes Schreiben auf COND. Nimm mit <b>REC + PLAY</b> live auf.</p>
+</details>
+<details data-view="Conductor"><summary>Samples vom FM-1 triggern</summary>
+<p>Stelle beispielsweise T8 am FM-1 auf die <b>midi</b>-Engine und Kanal 8. Wähle in der App über die BPM-Anzeige unter <b>FM-1 spielt App-Samples</b> Kanal 8 und Startnote 36. Die Noten 36–51 spielen die 16 Pads der aktiven Bank.</p>
+<p>Im Sample-Klang lässt sich mit <b>COND · Grundton folgen</b> ein tonales Sample zur Harmonie verschieben. Prüfe vorher unter Chop den Grundton.</p>
+</details>
+<details data-view="Perform"><summary>Eine Spur einfrieren und neu samplen</summary>
+<p>Wähle am FM-1 einen USB-AUDIO-Mehrkanalmodus. In <b>Sampler → Quelle → Eingang</b> aktiviere die Aufnahme, erlaube den Mikrofonzugriff und wähle etwa FM-1 · T3. Für einzelne Spuren nutzt der FM-1 die Kanäle 3–10.</p>
+<p>Wähle 1, 2, 4 oder 8 Takte. <b>Skip Back</b> sichert bereits gespielte vollständige Takte. <b>Freeze</b> nimmt ab der nächsten Eins auf und legt einen synchronisierten Loop an. Prüfe zuerst den Loop und schalte danach T3 am Gerät stumm.</p>
+<p>Unter <b>Perform → Resample</b> kannst du den iPhone-Mix samt Effekten auf ein neues Pad aufnehmen. Der USB-Eingang des FM-1 enthält seinen eigenen Mix ohne iPhone-Rückweg.</p>
+</details>
+</div>
+</section></div>
+
+<section class="wrap block" id="hilfe">
+<div><p class="tag">03 / Hilfe</p><h2>Wenn’s hakt.</h2><a class="textlink" href="https://github.com/Similly/loom-companion/blob/ios/docs/IPHONE.md">Ganzes Handbuch ↗</a></div>
+<div>
+<details><summary>Die Hi-Hat bleibt bei PLAY stumm.</summary><p>Prüfe das Pad zunächst von Hand. Im Sequencer müssen das richtige Pattern und die Hat-Steps aktiv sein. Wähle in Mix <b>Alle hörbar</b>. Prüfe CLOCK → send, FM-1 automatisch und Loop an. Bei <b>Ab Eins</b> warte bis zum nächsten Takt. Steht dort <b>Auf Eins tippen</b>, tippe im Takt auf Eins oder starte den FM-1 neu mit STOP und PLAY.</p></details>
+<details><summary>Der Ton kommt noch aus dem iPhone.</summary><p>Prüfe USB3-Version, USB RETURN und den iOS-Audioausgang. Trenne Bluetooth-Kopfhörer, verbinde das Datenkabel erneut und öffne die App danach. Bei einer Stromwarnung hilft ein versorgter USB-Hub.</p></details>
+<details><summary>Ein Pad spielt doppelt.</summary><p>Öffne über BPM den MIDI-Eingang. Wähle Aus für reinen Clock-Sync oder nur den Kanal der vorgesehenen MIDI-Spur. Deaktiviere bei Bedarf „Samples zusätzlich spielen“ und prüfe die Steps des Pads.</p></details>
+<details><summary>Die App öffnet sich nicht mehr.</summary><p>Verbinde das iPhone erneut mit Xcode. Prüfe das bisherige Team und die Bundle-ID und starte mit ⌘ R. Lass die App installiert, um lokale Daten zu behalten.</p></details>
+<details id="rueckweg"><summary>Wie komme ich zur Standardfirmware zurück?</summary><p>Speichere dein Projekt und erstelle erneut ein vollständiges Backup. Behalte auch das Backup vor USB3. Nutze für das passende Modell den <a href="https://charlesvestal.github.io/fm1-loom/install/">LOOM-8-Originalinstaller</a>. Die Erweiterungen dieses USB3-Builds entfallen.</p></details>
+</div>
+</section>
+</main>
+<footer><div class="wrap"><p>LOOM-8 Companion · Unabhängiges Projekt für den M-VAVE FM-1.<br>Auf Basis von <a href="https://github.com/alenauta/loom-companion">Loom Companion</a> und <a href="https://github.com/charlesvestal/fm1-loom">LOOM-8 von Charles Vestal</a>.</p><a href="#top">Nach oben ↑</a></div></footer>
+</body></html>

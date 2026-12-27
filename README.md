@@ -2,6 +2,8 @@
 
 ## Native iPhone-App
 
+**[Companion-Website · Installation, Firmware und erster Beat](https://similly.github.io/loom-companion/)**
+
 Im Branch `ios` liegt die SwiftUI-App für iOS 17 und neuer. **[Loom8.xcodeproj](Loom8.xcodeproj)** in Xcode öffnen, ein Signing-Team wählen und das iPhone als Ziel einstellen. Der FM-1 kann die 16 Pads der aktiven iPhone-Bank per USB-MIDI spielen und ihren Sequenzer mit MIDI Clock steuern. Mit dem Firmware-Build **LOOM-8 0.44-USB3** gibt der FM-1 den Stereo-Ton der App außerdem direkt über USB am Kopfhörerausgang aus, während die zehn USB-Aufnahmekanäle unverändert bleiben.
 
 **Live spielen** · Unter **Play** links das Instrument wählen. Mit **FM-1 · Aktiver Spur folgen** wechselt die App zwischen Kit, Slices, Keyboard und Akkorden. Wähle am Gerät **COND** für die direkte Akkordeingabe mit [USB3](https://github.com/Similly/fm1-loom/blob/usb-monitor/docs/USB-MONITOR.md). Die grüne Leiste zeigt die aktuelle Harmonie und öffnet die Spurübersicht. Aufnahme und Wiedergabe bleiben beim FM-1.
