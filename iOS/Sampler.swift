@@ -42,10 +42,10 @@ struct Sampler: View {
     private var address: Int { p.offset+studio.selected }
     private var current: Take? { studio.take(for:studio.selected) }
     private var sourceName: String {
-        if session.source == .app { return "App-Mix" }
-        if !rec.active { return "Eingang wählen" }
-        let name = rec.channels == 10 ? (rec.channel >= 3 ? "FM-1 · T\(rec.channel-2)" : rec.channel == 0 ? "FM-1 · Mix" : "Kanal \(rec.channel)") :
-            rec.inputs.first(where: { $0.uid == rec.input })?.portName ?? "Eingang"
+        if session.source == .app { return "App mix" }
+        if !rec.active { return "Choose input" }
+        let name = rec.channels == 10 ? (rec.channel >= 3 ? "FM-1 · T\(rec.channel-2)" : rec.channel == 0 ? "FM-1 · Mix" : "Channel \(rec.channel)") :
+            rec.inputs.first(where: { $0.uid == rec.input })?.portName ?? "Input"
         return name + (session.source == .both ? " + App" : "")
     }
     private var ready: Bool { session.source == .app || rec.active }
@@ -53,7 +53,7 @@ struct Sampler: View {
         HStack(spacing: 10) {
             Button { input = true } label: {
                 VStack(alignment:.leading,spacing:4) {
-                    Text("QUELLE  ⌄").mono(10).foregroundStyle(.secondary)
+                    Text("SOURCE  ⌄").mono(10).foregroundStyle(.secondary)
                     Text(sourceName).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)
                 }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
             }.accessibilityIdentifier("source").disabled(session.capturing)
@@ -72,16 +72,16 @@ struct Sampler: View {
             } label: {
                 Image(systemName:session.target == nil ? "record.circle" : "stop.circle.fill")
                     .font(.system(size:36)).foregroundStyle(.red)
-            }.disabled(session.busy).accessibilityLabel(session.target == nil ? "Aufnehmen" : "Aufnahme beenden")
+            }.disabled(session.busy).accessibilityLabel(session.target == nil ? "Record" : "Stop recording")
         }.padding(10).background(Color.panel,in:RoundedRectangle(cornerRadius:15))
     }
     private var timing: some View {
         HStack {
             Menu {
-                Picker("Länge",selection:$session.bars) {
-                    ForEach([1,2,4,8],id:\.self) { n in Text(n == 1 ? "1 Takt" : "\(n) Takte").tag(n) }
+                Picker("Length",selection:$session.bars) {
+                    ForEach([1,2,4,8],id:\.self) { n in Text(n == 1 ? "1 bar" : "\(n) bars").tag(n) }
                 }
-            } label: { Text(session.bars == 1 ? "1 Takt ▾" : "\(session.bars) Takte ▾") }
+            } label: { Text(session.bars == 1 ? "1 bar ▾" : "\(session.bars) bars ▾") }
             Spacer()
             Button { if ready { session.skip() } else { input = true } } label: { Label("Skip Back",systemImage:"gobackward") }
             Spacer()
@@ -133,7 +133,7 @@ struct Sampler: View {
             .overlay { RoundedRectangle(cornerRadius:13).stroke(selected ? color : Color.primary.opacity(0.06),lineWidth:selected ? 2 : 1) }
             .contentShape(Rectangle())
             .overlay { if !moving { MIDIKey { touch(i,down:$0) } } }
-            .accessibilityElement(children:.ignore).accessibilityLabel(take?.name ?? "Leer").accessibilityIdentifier("sample-\(i)").accessibilityAddTraits(.isButton)
+            .accessibilityElement(children:.ignore).accessibilityLabel(take?.name ?? "Empty").accessibilityIdentifier("sample-\(i)").accessibilityAddTraits(.isButton)
     }
     @ViewBuilder private func cell(_ i: Int) -> some View {
         if moving {
@@ -158,7 +158,7 @@ struct Sampler: View {
     }
     private var actions: some View {
         HStack {
-            Button { studio.assignPad = studio.selected } label: { Image(systemName:"square.stack.3d.up").frame(width:32,height:38) }.accessibilityLabel("Belegen")
+            Button { studio.assignPad = studio.selected } label: { Image(systemName:"square.stack.3d.up").frame(width:32,height:38) }.accessibilityLabel("Assign")
             Spacer()
             Button { sound = true } label: { Label("Sound",systemImage:"slider.horizontal.3") }.disabled(current == nil)
             Spacer()
@@ -176,11 +176,11 @@ struct Sampler: View {
                 Button { moving.toggle(); clipboard = nil } label: {
                     Image(systemName:moving ? "checkmark.circle.fill" : "arrow.up.and.down.and.arrow.left.and.right")
                         .frame(width:36,height:34)
-                }.accessibilityLabel(moving ? "Sortieren beenden" : "Pads sortieren").disabled(session.capturing)
+                }.accessibilityLabel(moving ? "Finish arranging" : "Arrange pads").disabled(session.capturing)
             }
             pads
-            Text(moving ? clipboard.map { "\(SamplingSession.label($0)) → Ziel wählen" } ?? "Pad ziehen oder Quelle und Ziel antippen" :
-                    session.status.isEmpty ? "Leeres Pad zum Aufnehmen halten" : session.status)
+            Text(moving ? clipboard.map { "\(SamplingSession.label($0)) → Choose destination" } ?? "Drag a pad or tap source and destination" :
+                    session.status.isEmpty ? "Hold an empty pad to record" : session.status)
                 .font(.caption).foregroundStyle(session.target != nil ? Color.red : .secondary).lineLimit(1)
             actions
         }.padding(.horizontal,14).padding(.bottom,5)
@@ -193,7 +193,7 @@ struct Sampler: View {
                         sampleHeader
                         timing
                         BankStrip(studio:studio,samples:true).disabled(!pressed.isEmpty)
-                        Text(session.status.isEmpty ? "Leeres Pad zum Aufnehmen halten" : session.status)
+                        Text(session.status.isEmpty ? "Hold an empty pad to record" : session.status)
                             .font(.caption).foregroundStyle(.secondary)
                         actions
                     }.frame(maxWidth:330)
@@ -203,12 +203,12 @@ struct Sampler: View {
             else { content }
         }.sheet(isPresented:$input) { Sources(rec:rec,session:session,studio:studio) }
             .sheet(isPresented:$sound) { SoundEditor(studio:studio,slot:address) }
-            .confirmationDialog(drop.count == 2 ? "Auf \(SamplingSession.label(drop[1])) übertragen? Das Ziel wird ersetzt." : "",
+            .confirmationDialog(drop.count == 2 ? "Transfer to \(SamplingSession.label(drop[1]))? This will replace the destination." : "",
                                 isPresented:Binding(get:{ drop.count==2 },set:{ if !$0 { drop=[] } }),titleVisibility:.visible) {
                 if drop.count == 2 {
                     let pair = drop
-                    Button("Kopieren") { studio.transfer(pair[0],to:pair[1],move:false); clipboard=nil }
-                    Button("Verschieben") { studio.transfer(pair[0],to:pair[1],move:true); clipboard=nil }
+                    Button("Copy") { studio.transfer(pair[0],to:pair[1],move:false); clipboard=nil }
+                    Button("Move") { studio.transfer(pair[0],to:pair[1],move:true); clipboard=nil }
                 }
             }
             .onDisappear {
@@ -247,32 +247,32 @@ private struct Sources: View {
                     Picker("Signal",selection:$session.source) {
                         ForEach(SourceBus.allCases,id:\.self) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented)
-                } footer: { Text("App-Mix nimmt die iPhone-Pads samt Effekten auf. Beide mischt den gewählten Eingang dazu.") }
+                } footer: { Text("App mix records iPhone pads and effects. Both adds the selected input.") }
                 if session.source != .app {
-                    Section("Audioeingang") {
+                    Section("Audio input") {
                         if rec.active {
-                            Picker("Gerät",selection:Binding(get:{rec.input},set:{ id in Task { await rec.start(uid:id) } })) {
+                            Picker("Device",selection:Binding(get:{rec.input},set:{ id in Task { await rec.start(uid:id) } })) {
                                 ForEach(rec.inputs,id:\.uid) { Text($0.portName).tag($0.uid) }
                             }
-                            Picker("Kanal",selection:Binding(get:{rec.channel},set:{ n in
+                            Picker("Channel",selection:Binding(get:{rec.channel},set:{ n in
                                 rec.channel = n; Task { await rec.start(uid:rec.input) }
                             })) {
                                 Text(rec.channels == 1 ? "Mono" : "Master · 1 + 2").tag(0)
                                 ForEach(1...max(1,rec.channels),id:\.self) { n in
-                                    Text(rec.channels == 10 && n >= 3 ? "FM-1 · T\(n-2)" : "Kanal \(n)").tag(n)
+                                    Text(rec.channels == 10 && n >= 3 ? "FM-1 · T\(n-2)" : "Channel \(n)").tag(n)
                                 }
                             }
-                            Button("Deaktivieren") { rec.stop() }
+                            Button("Disable") { rec.stop() }
                         } else {
-                            Button("Aktivieren") { Task { await rec.start() } }
+                            Button("Enable") { Task { await rec.start() } }
                         }
                     }.disabled(rec.starting || rec.recording)
                 }
                 Section {
-                    Button("Dateien importieren") { dismiss(); studio.importing = true }
-                    Button("Aufnahme & Sekunden-Rückblick") { dismiss(); studio.page = .record }
-                } footer: { Text("Skip Back sichert die letzten vollständigen 4/4-Takte. Freeze nimmt ab der nächsten Eins auf. Die Originalspur am FM-1 bleibt unverändert.") }
-            }.navigationTitle("Quelle").navigationBarTitleDisplayMode(.inline).toolbar { Button("Fertig") { dismiss() } }
+                    Button("Import files") { dismiss(); studio.importing = true }
+                    Button("Recording & timed capture") { dismiss(); studio.page = .record }
+                } footer: { Text("Skip Back saves the last complete 4/4 bars. Freeze records from the next downbeat. The original FM-1 track stays unchanged.") }
+            }.navigationTitle("Source").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
         }.presentationDetents([.medium,.large])
     }
 }

@@ -102,3 +102,5 @@ summary{font-size:19px}
 }
 @media(max-width:390px){nav{gap:10px}.brand{font-size:15px}nav a{font-size:13px}.buttons a{font-size:14px}body{font-size:16px}}
 @media(max-height:700px){.col{position:static}}
+#hilfe h2{font-size:clamp(31px,3.8vw,48px)}
+@media(max-width:390px){h1{font-size:12vw}.signal{font-size:11px}}

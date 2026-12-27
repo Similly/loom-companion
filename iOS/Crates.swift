@@ -17,7 +17,7 @@ private struct FactoryClip: Decodable, Identifiable, Sendable {
     }()
     var detail: String {
         let duration = String(format: "%.1f s", Double(frames)/32000)
-        return bpm > 0 ? "\(bpm) BPM · \(bars) T · \(duration)" : "\(group) · \(duration)"
+        return bpm > 0 ? "\(bpm) BPM · \(bars) \(bars == 1 ? "bar" : "bars") · \(duration)" : "\(group) · \(duration)"
     }
 
     func audio() throws -> [Float] {
@@ -25,10 +25,10 @@ private struct FactoryClip: Decodable, Identifiable, Sendable {
                                    commonFormat: .pcmFormatFloat32, interleaved: false)
         guard file.length == frames, file.processingFormat.sampleRate == 32000,
               let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(frames))
-        else { throw StudioError("Ungültiges Sample.") }
+        else { throw StudioError("Invalid sample.") }
         try file.read(into: buffer)
         guard buffer.frameLength == frames, let samples = buffer.floatChannelData?[0] else {
-            throw StudioError("Unvollständiges Sample.")
+            throw StudioError("Incomplete sample.")
         }
         return Array(UnsafeBufferPointer(start: samples, count: frames))
     }
@@ -57,7 +57,7 @@ private struct SampleBrowser: View {
     @Binding var edit: Take?
     @Environment(\.dismiss) private var dismiss
     @AppStorage("sampleStars") private var stars = ""
-    @State private var group = "Alle"
+    @State private var group = "All"
     @State private var search = ""
     @State private var chosen: FactoryClip?
     @State private var playing: String?
@@ -72,7 +72,7 @@ private struct SampleBrowser: View {
     private var clips: [FactoryClip] {
         let saved = favorites
         return FactoryClip.library.filter {
-            (group == "Alle" || group == $0.group || (group == "★" && saved.contains($0.id))) &&
+            (group == "All" || group == $0.group || (group == "★" && saved.contains($0.id))) &&
             (search.isEmpty || [$0.title,$0.artist,$0.original,$0.detail].joined(separator: " ").localizedCaseInsensitiveContains(search))
         }
     }
@@ -159,7 +159,7 @@ private struct SampleBrowser: View {
             } label: {
                 Image(systemName:saved ? "star.fill" : "star").foregroundStyle(saved ? Color.ember : .secondary)
                     .frame(width:40,height:44)
-            }.accessibilityLabel(saved ? "Favorit entfernen" : "Als Favorit sichern")
+            }.accessibilityLabel(saved ? "Remove favorite" : "Add to favorites")
         }.buttonStyle(.plain)
     }
 
@@ -176,7 +176,7 @@ private struct SampleBrowser: View {
             HStack {
                 Button { use(clip,chop:true) } label: { Label("Chop",systemImage:"scissors").action(.jade) }
                 Button { use(clip,chop:false) } label: {
-                    Text(target.map { "Auf Pad " + SamplingSession.label($0) } ?? "Pads voll").action()
+                    Text(target.map { "To pad " + SamplingSession.label($0) } ?? "Pads full").action()
                 }.disabled(target == nil).accessibilityIdentifier("sample-load")
             }.disabled(studio.sampling.capturing || studio.sampling.busy)
         }.padding().background(.bar)
@@ -185,22 +185,22 @@ private struct SampleBrowser: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Kategorie",selection:$group) {
-                    ForEach(["Alle","Soul","Scat","Preach","Breaks","★"],id:\.self) { Text($0) }
+                Picker("Category",selection:$group) {
+                    ForEach(["All","Soul","Scat","Preach","Breaks","★"],id:\.self) { Text($0) }
                 }.pickerStyle(.segmented).padding(.horizontal).padding(.vertical,8)
                 List(clips) { clip in
                     row(clip).listRowBackground(Color.panel)
                 }.listStyle(.plain).overlay {
                     if clips.isEmpty {
-                        ContentUnavailableView(FactoryClip.library.isEmpty ? "Bibliothek fehlt" : "Keine Treffer", systemImage:"waveform")
+                        ContentUnavailableView(FactoryClip.library.isEmpty ? "Library unavailable" : "No matches", systemImage:"waveform")
                     }
                 }
                 if let chosen { selection(chosen) }
-                else { Text("Antippen zum Vorhören · ★ für Favoriten").font(.footnote).foregroundStyle(.secondary).padding() }
+                else { Text("Tap to preview · ★ to save favorites").font(.footnote).foregroundStyle(.secondary).padding() }
             }
             .navigationTitle("Samples · \(clips.count)").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Fertig") { dismiss() } }
-            .searchable(text:$search,prompt:"Sound, Stimme oder BPM")
+            .toolbar { Button("Done") { dismiss() } }
+            .searchable(text:$search,prompt:"Sound, voice or BPM")
             .onChange(of: group) { _,_ in stop(); chosen = nil; audio = [] }
             .onDisappear { stop() }
         }

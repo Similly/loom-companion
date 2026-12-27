@@ -57,25 +57,25 @@ struct Melody: View {
                 Label(cond.tonality, systemImage: "link").foregroundStyle(Color.jade)
             } else {
                 Menu {
-                    Picker("Grundton", selection: harmony.key) {
+                    Picker("Root note", selection: harmony.key) {
                         ForEach(0..<12, id: \.self) { i in Text(Harmony.names[i]).tag(i) }
                     }
                 } label: { Text(Harmony.names[h.key] + " ▾").frame(minWidth: 35) }
                 Menu {
-                    Picker("Tonleiter", selection: harmony.scale) {
+                    Picker("Scale", selection: harmony.scale) {
                         ForEach(ScaleKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                 } label: { Text(h.scale.rawValue + " ▾") }
             }
             Spacer(minLength: 0)
             Button { harmony.octave.wrappedValue -= 1 } label: { Image(systemName: "minus").frame(width: 31, height: 34) }
-                .disabled(h.octave <= 1).accessibilityLabel("Oktave tiefer")
-            Text("Okt \(h.octave)").mono(11).foregroundStyle(.primary)
+                .disabled(h.octave <= 1).accessibilityLabel("Octave down")
+            Text("Oct \(h.octave)").mono(11).foregroundStyle(.primary)
             Button { harmony.octave.wrappedValue += 1 } label: { Image(systemName: "plus").frame(width: 31, height: 34) }
-                .disabled(h.octave >= 5).accessibilityLabel("Oktave höher")
+                .disabled(h.octave >= 5).accessibilityLabel("Octave up")
             Divider().frame(height: 17)
             Button { stop() } label: { Image(systemName: "stop.circle.fill").font(.title3).frame(width: 38,height: 35) }
-                .accessibilityLabel("Gespielte Noten stoppen")
+                .accessibilityLabel("Stop held notes")
         }.font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)
             .padding(.leading, 10).background(Color.panel, in: RoundedRectangle(cornerRadius: 12))
     }
@@ -93,10 +93,10 @@ struct Melody: View {
                     if let voice {
                         Text(voice.notes.map(SampleNames.noteName).joined(separator: " ")).mono(11).lineLimit(3).accessibilityIdentifier("chord-readout")
                     } else {
-                        Text("Akkord halten und im Kreis ziehen.").font(.caption).foregroundStyle(.secondary)
+                        Text("Hold a chord and drag around the wheel.").font(.caption).foregroundStyle(.secondary)
                     }
                     if direct {
-                        Text("REC + PLAY am FM-1").font(.caption.bold()).foregroundStyle(Color.jade)
+                        Text("REC + PLAY on FM-1").font(.caption.bold()).foregroundStyle(Color.jade)
                     } else if p.destination.remote { bassButton }
                 }.frame(width: 115, alignment: .leading)
             }
@@ -105,7 +105,7 @@ struct Melody: View {
 
     private var bassButton: some View {
         Button { stop(); options = true } label: {
-            Label(h.bassTrack == 0 ? "Bass aus" : bass != nil ? "Bass T\(h.bassTrack)" : "Bass pausiert", systemImage: "waveform")
+            Label(h.bassTrack == 0 ? "Bass off" : bass != nil ? "Bass T\(h.bassTrack)" : "Bass paused", systemImage: "waveform")
                 .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
         }.buttonStyle(.bordered).tint(bass == nil ? .secondary : Color.jade)
     }
@@ -191,10 +191,10 @@ struct Melody: View {
         VStack(spacing: 8) {
             if !compact {
                 HStack {
-                    Text(fingers.isEmpty ? "Zwei Oktaven" : fingers.map(SampleNames.noteName).joined(separator: " ")).mono(13)
+                    Text(fingers.isEmpty ? "Two octaves" : fingers.map(SampleNames.noteName).joined(separator: " ")).mono(13)
                     Spacer()
                     Button { harmony.locked.wrappedValue.toggle() } label: {
-                        Label("Skala", systemImage: h.locked ? "lock.fill" : "lock.open")
+                        Label("Scale", systemImage: h.locked ? "lock.fill" : "lock.open")
                     }.buttonStyle(.bordered).tint(h.locked ? Color.jade : .secondary)
                 }
             }
@@ -214,43 +214,43 @@ struct Melody: View {
             Form {
                 if layout == .chords && p.destination.remote && !direct {
                     Section {
-                        Picker("Bassspur", selection: harmony.bassTrack) {
-                            Text("Aus").tag(0)
+                        Picker("Bass track", selection: harmony.bassTrack) {
+                            Text("Off").tag(0)
                             if let map = bank.instruments {
                                 ForEach(map.tracks, id: \.id) { t in
                                     Text("T\(t.id) · \(t.name)").tag(t.id)
                                         .disabled(bank.bassChannel(t.id, pattern: p) == nil)
                                 }
-                            } else if h.bassTrack > 0 { Text("T\(h.bassTrack) · pausiert").tag(h.bassTrack) }
+                            } else if h.bassTrack > 0 { Text("T\(h.bassTrack) · paused").tag(h.bassTrack) }
                         }.disabled(bank.instruments == nil && h.bassTrack == 0)
-                        if h.bassTrack != 0 { Stepper("Bass-Oktave \(h.bassOctave)", value: harmony.bassOctave, in: 1...3) }
-                    } header: { Text("Zusätzlicher App-Bass") } footer: {
-                        Text(bank.instruments == nil ? "Die Spurwahl braucht den verbundenen FM-1 mit LOOM-8 USB2." :
-                             cond != nil ? "Nutze für eine eigene Basslinie am FM-1 Diatonic. Der App-Bass spielt nur auf unabhängigen Spuren mit eigenem Kanal und Follows Conductor auf No." :
-                             "Wähle eine zweite Synth-Spur mit eigenem Kanal. Pro Akkord spielt sie den Grundton.")
+                        if h.bassTrack != 0 { Stepper("Bass octave \(h.bassOctave)", value: harmony.bassOctave, in: 1...3) }
+                    } header: { Text("Extra bass from app") } footer: {
+                        Text(bank.instruments == nil ? "Connect an FM-1 running LOOM-8 USB2 or later to select a track." :
+                             cond != nil ? "Use Diatonic for a bass line on the FM-1. App bass requires a separate channel and Follows Conductor set to No." :
+                             "Choose another synth track on a separate channel to play each chord’s root.")
                     }
                 }
                 if layout == .chords && leads {
                     Section("Conductor") {
-                        Text("Der tiefste Ton bestimmt den Grundton. Akkorde werden zusammen in Grundstellung gespielt. Bei Nonen entfällt die Quinte für die vier Plätze am FM-1.")
+                        Text("The lowest note sets the root. Chords play in root position. Ninth chords omit the fifth to fit the four FM-1 voices.")
                     }
                 } else if layout == .chords {
-                    Section("Akkorde") {
-                        Toggle("Kurze Stimmwege", isOn: harmony.leading)
-                        if !h.leading { Stepper("Umkehrung \(h.inversion)", value: harmony.inversion, in: 0...2) }
-                        Toggle("Weite Lage", isOn: harmony.spread)
-                        Stepper(h.strum == 0 ? "Strum aus" : "Strum · \(h.strum) ms", value: harmony.strum, in: 0...90, step: 5)
+                    Section("Chords") {
+                        Toggle("Smooth voice leading", isOn: harmony.leading)
+                        if !h.leading { Stepper("Inversion \(h.inversion)", value: harmony.inversion, in: 0...2) }
+                        Toggle("Open voicing", isOn: harmony.spread)
+                        Stepper(h.strum == 0 ? "Strum off" : "Strum · \(h.strum) ms", value: harmony.strum, in: 0...90, step: 5)
                     }
                 } else {
-                    Toggle("Nur Skalentöne", isOn: harmony.locked)
-                    Text("Unten anschlagen für lautere Töne. Seitlich über die Tasten streichen zum Gleiten.").font(.footnote)
+                    Toggle("Scale notes only", isOn: harmony.locked)
+                    Text("Tap lower on a key to play louder. Slide across keys to glide.").font(.footnote)
                 }
                 if !direct { Stepper("Velocity · \(p.velocity)", value: $studio.project.performance.velocity, in: 1...127) }
                 if p.destination.remote {
-                    Text("Zum Aufnehmen REC am FM-1 verwenden. Der App-Sequenzer bleibt bei deinen Samples.").font(.footnote)
+                    Text("Press REC on the FM-1 to record. The app sequencer plays samples only.").font(.footnote)
                 }
-            }.navigationTitle(layout == .chords ? "Klang & Bass" : "Keyboard").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Fertig") { options = false } }
+            }.navigationTitle(layout == .chords ? "Sound & bass" : "Keyboard").navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("Done") { options = false } }
         }
     }
 }
@@ -282,7 +282,7 @@ private struct ChordDial: View {
                     amount = CGSize(width: x*factor, height: y*factor)
                     modifier = distance < r*0.22 ? .plain : modes[(Int((atan2(x,-y)*4 / .pi).rounded())+8)%8]
                 }.onEnded { _ in modifier = .plain; amount = .zero })
-                .accessibilityLabel("Akkord verändern")
+                .accessibilityLabel("Edit chord")
         }
     }
 }

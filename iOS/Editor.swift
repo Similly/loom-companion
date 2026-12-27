@@ -37,10 +37,10 @@ struct Editor: View {
                     }
                 }.padding()
             }.background(Color.deck)
-                .navigationTitle("Sample-Editor").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle("Sample editor").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) { Button("Sichern") { save(); dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button("Save") { save(); dismiss() } }
                 }
         }
         .task {
@@ -66,9 +66,9 @@ struct Editor: View {
                 cursor = playhead()
             }
         }
-        .confirmationDialog("Belegungen auf Pads 1–\(min(16, take.starts.count - firstSlice)) ersetzen?",
+        .confirmationDialog("Replace pads 1–\(min(16, take.starts.count - firstSlice))?",
                             isPresented: $replace, titleVisibility: .visible) {
-            Button("Slices verteilen") {
+            Button("Assign slices") {
                 save()
                 for k in firstSlice..<min(firstSlice+16, take.starts.count) {
                     studio.assign(take, to: k-firstSlice, slice: k)
@@ -78,8 +78,8 @@ struct Editor: View {
                 dismiss()
             }
         }
-        .confirmationDialog("\(take.starts.count) neue Takes erstellen?", isPresented: $split, titleVisibility: .visible) {
-            Button("Aufteilen") {
+        .confirmationDialog("Create \(take.starts.count) new takes?", isPresented: $split, titleVisibility: .visible) {
+            Button("Split") {
                 save()
                 for (i, range) in take.slices.enumerated().reversed() {
                     let name = String(take.name.prefix(8)) + String(format: " %02d", i+1)
@@ -133,22 +133,22 @@ struct Editor: View {
                     Image(systemName: "repeat").frame(width: 36, height: 34).background(previewLoop ? Color.ember.opacity(0.25) : .clear, in: Capsule())
                 }
                 Spacer()
-                Button("Stille kürzen") {
+                Button("Trim silence") {
                     let bounds = EditorDSP.trim(audio, rate: take.rate)
                     take.start = bounds.lowerBound; take.end = bounds.upperBound
                 }.font(.subheadline)
             }
-            DisclosureGroup("Feinschnitt") {
+            DisclosureGroup("Fine trim") {
                 Stepper("Start \(take.start)", value: $take.start, in: 0...(take.end-1))
-                Stepper("Ende \(take.end)", value: $take.end, in: (take.start+1)...take.count)
-                Button("Ganze Aufnahme") { take.start = 0; take.end = take.count }
+                Stepper("End \(take.end)", value: $take.end, in: (take.start+1)...take.count)
+                Button("Full recording") { take.start = 0; take.end = take.count }
             }.font(.subheadline)
         }.panel()
     }
 
     private var slicing: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack { Caption("Chop  /  \(take.starts.count)"); Spacer(); Button("Zurücksetzen") { take.markers = [] }.font(.caption) }
+            HStack { Caption("Chop  /  \(take.starts.count)"); Spacer(); Button("Reset") { take.markers = [] }.font(.caption) }
             HStack {
                 ForEach([4,8,16,32], id: \.self) { n in
                     Button("\(n)") { take.markers = (1..<n).map { take.start + $0 * take.bounds.count / n } }
@@ -160,7 +160,7 @@ struct Editor: View {
             HStack {
                 Menu {
                     ForEach([0.25,0.5,1.0,2.0,4.0],id:\.self) { beat in
-                        Button(beat == 4 ? "1 Takt" : "1/\(Int(4/beat))") {
+                        Button(beat == 4 ? "1 bar" : "1/\(Int(4/beat))") {
                             take.markers = SliceGrid.markers(take.bounds,rate:take.rate,bpm:tempo,beats:beat)
                         }
                     }
@@ -173,8 +173,8 @@ struct Editor: View {
                     } else { preview(take.bounds) }
                 }.buttonStyle(.bordered).frame(minWidth:76)
             }
-            HStack { Text("Sensitivität").font(.caption); Slider(value: $sensitivity) }
-            Text("In die Wellenform tippen, um einen Schnitt zu setzen oder zu entfernen. Mit zwei Fingern zoomen. Marker verschieben oder bei laufender Vorschau mit Tap schneiden.").font(.caption).foregroundStyle(.secondary)
+            HStack { Text("Sensitivity").font(.caption); Slider(value: $sensitivity) }
+            Text("Tap the waveform to add or remove a cut. Pinch to zoom. Drag markers or use Tap to slice during playback.").font(.caption).foregroundStyle(.secondary)
             if take.starts.count > 1 {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4)) {
                     ForEach(take.starts.indices, id: \.self) { k in
@@ -200,7 +200,7 @@ struct Editor: View {
                         }
                     }
                 }
-                Button("In einzelne Takes teilen") { split = true }
+                Button("Split into takes") { split = true }
             }
         }.panel()
     }
@@ -212,10 +212,10 @@ struct Editor: View {
             defer { detecting = false }
             if pitch {
                 let note = await Task.detached { EditorDSP.root(source[clip.bounds], rate: clip.rate) }.value
-                if let note { take.root = note } else { studio.error = "Kein eindeutiger Grundton erkannt." }
+                if let note { take.root = note } else { studio.error = "Could not detect a clear root note." }
             } else {
                 let points = await Task.detached { EditorDSP.onsets(source, in: clip.bounds, rate: clip.rate, sensitivity: value) }.value
-                if points.isEmpty { studio.error = "Keine weiteren Anschläge erkannt." }
+                if points.isEmpty { studio.error = "No more transients found." }
                 else { take.markers = points }
             }
         }
@@ -225,11 +225,11 @@ struct Editor: View {
         VStack(alignment: .leading, spacing: 12) {
             Caption("FM-1  /  " + SampleNames.clean(take.name))
             if take.starts.count == 1 {
-                Stepper("Grundton · \(SampleNames.noteName(take.root))", value: $take.root, in: 0...127)
-                Button("Grundton erkennen") { analyze(pitch: true) }.disabled(detecting)
-            } else { Text("Slice 1 beginnt auf F3.").font(.subheadline) }
-            Toggle("Sample loopen", isOn: $take.loop)
-            Stepper("Takte · \(take.bars)", value: $take.bars, in: 0...16)
+                Stepper("Root note · \(SampleNames.noteName(take.root))", value: $take.root, in: 0...127)
+                Button("Detect root") { analyze(pitch: true) }.disabled(detecting)
+            } else { Text("Slice 1 starts on F3.").font(.subheadline) }
+            Toggle("Loop sample", isOn: $take.loop)
+            Stepper("Bars · \(take.bars)", value: $take.bars, in: 0...16)
         }.panel()
     }
 
@@ -237,18 +237,18 @@ struct Editor: View {
         VStack(spacing: 12) {
             HStack {
                 Picker("Pad", selection: $pad) { ForEach(0..<16, id: \.self) { Text("Pad \($0+1)").tag($0) } }
-                Button("Sample zuweisen") {
+                Button("Assign sample") {
                     save(); studio.assign(take, to: pad); studio.page = .sampler; dismiss()
                 }
             }
             if take.starts.count > 1 {
                 if take.starts.count > 16 {
-                    Picker("Gruppe", selection: $firstSlice) {
+                    Picker("Group", selection: $firstSlice) {
                         Text("1–16").tag(0)
                         Text("17–\(take.starts.count)").tag(16)
                     }.pickerStyle(.segmented)
                 }
-                Button { replace = true } label: { Text("Slices auf Pads verteilen").action(.jade) }
+                Button { replace = true } label: { Text("Assign slices to pads").action(.jade) }
             }
             Button {
                 save()
@@ -257,14 +257,14 @@ struct Editor: View {
                     if studio.bank.firmware == nil { await studio.bank.connect() }
                     if !studio.bank.readOK { await studio.bank.read() }
                     if studio.bank.readOK {
-                        if studio.bank.slots.count >= 32 { studio.error = "Bank voll. Bitte einen Slot freimachen." }
+                        if studio.bank.slots.count >= 32 { studio.error = "Bank full. Free a slot first." }
                         else { studio.bank.add(clip) }
                     }
                 }
                 studio.page = .device
                 dismiss()
             } label: {
-                Label(studio.bank.readOK ? "Zur Bank hinzufügen" : "Zum FM-1", systemImage: "cable.connector").action()
+                Label(studio.bank.readOK ? "Add to bank" : "Send to FM-1", systemImage: "cable.connector").action()
             }.disabled(studio.bank.busy || (studio.bank.readOK && studio.bank.slots.count >= 32))
         }
     }

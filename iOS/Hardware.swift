@@ -19,23 +19,23 @@ struct Hardware: View {
                     capacity
                     contents
                     Button { restore = nil; confirm = true } label: {
-                        Text(bank.empty ? "Bank löschen" : "Bank senden").action(bank.empty ? .red : .ember)
+                        Text(bank.empty ? "Clear bank" : "Send bank").action(bank.empty ? .red : .ember)
                     }.disabled(!bank.writable).opacity(bank.writable ? 1 : 0.4)
                 }
                 backups
             }.padding().disabled(bank.busy)
         }
-        .confirmationDialog(restore != nil ? "Sicherung zurückspielen?" : bank.empty ? "Samplebank vollständig löschen?" : "Samplebank ersetzen?",
+        .confirmationDialog(restore != nil ? "Restore backup?" : bank.empty ? "Clear the entire sample bank?" : "Replace sample bank?",
                             isPresented: $confirm, titleVisibility: .visible) {
-            Button(restore != nil ? "Wiederherstellen" : bank.empty ? "Bank löschen" : "Senden", role: .destructive) {
+            Button(restore != nil ? "Restore" : bank.empty ? "Clear bank" : "Send", role: .destructive) {
                 let url = restore
                 Task { await bank.write(restore: url) }
             }
         } message: {
-            Text("Die gesamte Samplebank wird ersetzt. Vorhandene Daten werden zuerst gesichert. Der FM-1 verstummt kurz. Kabel eingesteckt lassen und kein Projekt speichern. Verschobene Slots können bestehende Beats verändern.")
+            Text("This replaces the entire sample bank after backing it up. The FM-1 will fall silent briefly. Keep the cable connected and avoid saving projects. Moving slots may change existing beats.")
         }
-        .confirmationDialog("Lokale Bankänderungen verwerfen?", isPresented: $discard, titleVisibility: .visible) {
-            Button("Neu lesen", role: .destructive) { Task { await bank.read() } }
+        .confirmationDialog("Discard local bank changes?", isPresented: $discard, titleVisibility: .visible) {
+            Button("Reload", role: .destructive) { Task { await bank.read() } }
         }
         .fileImporter(isPresented: $factoryImport, allowedContentTypes: [.data]) { result in
             do { try bank.importFactory(result.get()) } catch { studio.error = String(describing: error) }
@@ -48,23 +48,23 @@ struct Hardware: View {
                 Text(bank.firmware ?? "FM-1").font(.title2.bold())
                 Spacer()
                 if bank.firmware != nil {
-                    Button("Trennen") { bank.disconnect() }.disabled(bank.dirty && bank.readOK)
+                    Button("Disconnect") { bank.disconnect() }.disabled(bank.dirty && bank.readOK)
                 }
             }
             Text(bank.status).font(.subheadline).foregroundStyle(.secondary)
             if bank.firmware == nil {
-                Button { Task { await bank.connect() } } label: { Label("Verbinden", systemImage: "cable.connector").action() }
+                Button { Task { await bank.connect() } } label: { Label("Connect", systemImage: "cable.connector").action() }
             } else if bank.isSD {
-                Text("LOOM-8 SD nutzt eine Speicherkarte. Die Flash-Bank ist hier deaktiviert.")
+                Text("LOOM-8 SD uses a memory card. The flash bank is disabled.")
             } else {
                 Button {
                     if bank.dirty && bank.readOK { discard = true } else { Task { await bank.read() } }
                 } label: {
-                    Label(bank.readOK ? "Erneut lesen" : "Samplebank lesen", systemImage: "arrow.down.circle").action(.jade)
+                    Label(bank.readOK ? "Read again" : "Read sample bank", systemImage: "arrow.down.circle").action(.jade)
                 }
             }
             DisclosureGroup("USB & Sync") {
-                Text("FM-1 per Datenkabel anschließen. Bei Lightning einen mit Strom versorgten Kameraadapter verwenden. Am FM-1 unter MIDI die CLOCK auf send stellen. Am iPhone unter Timing & MIDI „FM-1 automatisch“ wählen und am FM-1 PLAY drücken. Für direkte Pad-Trigger den MIDI-Eingang und die Startnote abgleichen. Mit LOOM-8 0.44-USB läuft der iPhone-Ton direkt über den Kopfhörerausgang des FM-1 (SETTINGS → USB RETURN).").font(.subheadline).padding(.top, 8)
+                Text("Connect the FM-1 with a USB data cable. For Lightning, use a powered camera adapter. Set CLOCK to send on the FM-1. Choose FM-1 Auto under Timing & MIDI, then press PLAY on the FM-1. To trigger pads, match the input channel and base note. With LOOM-8 0.44-USB3, use SETTINGS → USB RETURN to hear your iPhone through the FM-1 headphone jack.").font(.subheadline).padding(.top, 8)
             }
         }.panel()
     }
@@ -81,30 +81,30 @@ struct Hardware: View {
             }
             ProgressView(value: Double(bank.used), total: Double(BankLayout.maxData))
             HStack {
-                Text("Neue Samples")
+                Text("New samples")
                 Spacer()
-                Picker("Qualität", selection: $bank.rate) {
+                Picker("Quality", selection: $bank.rate) {
                     Text("Auto").tag(0)
                     ForEach(BankLayout.rates, id: \.self) { Text("\($0) Hz").tag($0) }
                 }.onChange(of: bank.rate) { _, _ in
                     if bank.slots.contains(where: { $0.sample == nil }) { bank.replan() }
                 }
             }
-            if bank.chosen > 0 { Text("Gewählt · \(bank.chosen) Hz").mono() }
+            if bank.chosen > 0 { Text("Selected · \(bank.chosen) Hz").mono() }
             if let error = bank.planError { Text(error).font(.footnote).foregroundStyle(.red) }
             if !bank.factory.isEmpty {
-                Toggle("Werksklänge · \(bank.factory.count)", isOn: Binding(get: { bank.keepFactory }, set: {
+                Toggle("Factory sounds · \(bank.factory.count)", isOn: Binding(get: { bank.keepFactory }, set: {
                     bank.keepFactory = $0; bank.replan()
                 }))
             }
-            Button("Werksklänge aus Backup laden") { factoryImport = true }.font(.subheadline)
+            Button("Load factory sounds from backup") { factoryImport = true }.font(.subheadline)
         }.panel()
     }
 
     private var contents: some View {
         VStack(spacing: 12) {
             HStack {
-                Caption("Belegung")
+                Caption("Contents")
                 Spacer()
                 Menu {
                     ForEach(studio.project.takes) { take in
@@ -113,7 +113,7 @@ struct Hardware: View {
                 } label: { Label("Take", systemImage: "plus.circle") }
                     .disabled(studio.project.takes.isEmpty || bank.slots.count >= 32)
             }
-            if bank.slots.isEmpty { Text("Keine eigenen Samples").foregroundStyle(.secondary) }
+            if bank.slots.isEmpty { Text("No user samples").foregroundStyle(.secondary) }
             ForEach(Array(bank.slots.enumerated()), id: \.element.id) { i, slot in
                 Divider()
                 HStack {
@@ -121,18 +121,18 @@ struct Hardware: View {
                     Button { audition(slot) } label: { Image(systemName: "play.fill").frame(width: 30, height: 34) }
                     VStack(alignment: .leading) {
                         Text(slot.name).font(.headline)
-                        Text(slot.sample.map { $0.isWavetable ? "Wavetable" : "\($0.rate) Hz" } ?? "Neu").mono(10).foregroundStyle(.secondary)
+                        Text(slot.sample.map { $0.isWavetable ? "Wavetable" : "\($0.rate) Hz" } ?? "New").mono(10).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Menu {
                         if let sample = slot.sample, !sample.isWavetable {
-                            Button("In Takes kopieren") {
+                            Button("Copy to takes") {
                                 studio.addAudio(sample.pcm.map { Float($0)/32768 }, rate: sample.rate, name: sample.name, sample: sample)
                             }
                         }
-                        Button("Nach oben") { bank.slots.swapAt(i, i-1); bank.replan() }.disabled(i == 0)
-                        Button("Nach unten") { bank.slots.swapAt(i, i+1); bank.replan() }.disabled(i+1 == bank.slots.count)
-                        Button("Entfernen", role: .destructive) { bank.slots.remove(at: i); bank.replan() }
+                        Button("Move up") { bank.slots.swapAt(i, i-1); bank.replan() }.disabled(i == 0)
+                        Button("Move down") { bank.slots.swapAt(i, i+1); bank.replan() }.disabled(i+1 == bank.slots.count)
+                        Button("Remove", role: .destructive) { bank.slots.remove(at: i); bank.replan() }
                     } label: { Image(systemName: "ellipsis.circle").frame(width: 38, height: 42) }
                 }
             }
@@ -150,11 +150,11 @@ struct Hardware: View {
 
     private var backups: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Caption("Sicherungen")
+            Caption("Backups")
             if bank.canBackUp {
-                Button { bank.saveOriginal() } label: { Label("Gelesene Bank sichern", systemImage: "externaldrive.badge.plus") }
+                Button { bank.saveOriginal() } label: { Label("Back up loaded bank", systemImage: "externaldrive.badge.plus") }
             }
-            Text("Vor jedem Schreiben wird die bisherige, nicht leere Samplebank gesichert. Die letzten zehn bleiben auf diesem iPhone.").font(.footnote).foregroundStyle(.secondary)
+            Text("Before writing, the app backs up any nonempty bank. The last ten backups stay on this iPhone.").font(.footnote).foregroundStyle(.secondary)
             ForEach(bank.backups, id: \.self) { url in
                 HStack {
                     let stamp = Double(url.deletingPathExtension().lastPathComponent) ?? 0

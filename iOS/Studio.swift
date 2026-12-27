@@ -8,11 +8,11 @@ private actor PadLoader {
     func buffer(take: Take, slice: Int?) throws -> Clip {
         var range = take.bounds
         if let slice {
-            guard take.slices.indices.contains(slice) else { throw StudioError("Slice fehlt.") }
+            guard take.slices.indices.contains(slice) else { throw StudioError("Missing slice.") }
             range = take.slices[slice]
         }
         let data = try NSData(contentsOf: StudioFiles.audio(take.id), options: .mappedIfSafe)
-        guard let clip = Clip(data,range:range,rate:take.rate,root:take.root) else { throw StudioError("Sample ist unvollständig.") }
+        guard let clip = Clip(data,range:range,rate:take.rate,root:take.root) else { throw StudioError("Incomplete sample.") }
         return clip
     }
 }

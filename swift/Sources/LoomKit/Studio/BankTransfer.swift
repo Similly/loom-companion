@@ -42,7 +42,7 @@ public enum BankTransfer {
         guard info.version == 2, info.sizeKB * 1024 == BankLayout.size else { throw LoomLinkError.tooOld }
         let current = try await link.readBank { progress($0 * 0.3) }
         guard equal(current, expected) else {
-            throw LoomLinkError.refused("Die Bank wurde zwischenzeitlich verändert. Bitte erneut lesen.")
+            throw LoomLinkError.refused("The bank has changed. Read it again.")
         }
         if let current { try backup(current) }
         try Task.checkCancellation()

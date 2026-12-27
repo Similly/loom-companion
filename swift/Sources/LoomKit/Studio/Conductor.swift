@@ -3,7 +3,7 @@ import Foundation
 
 public enum FollowMode: Int, Sendable {
     case off, diatonic, transpose, harmony, degree
-    public var name: String { ["Aus","Diatonic","Transpose","Harmony","Degree"][rawValue] }
+    public var name: String { ["Off","Diatonic","Transpose","Harmony","Degree"][rawValue] }
 }
 
 public struct Conductor: Equatable, Sendable {

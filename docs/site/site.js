@@ -30,15 +30,15 @@ followAnchor();
 if (navigator.clipboard) {
   for (const pre of document.querySelectorAll('pre')) {
     const button = document.createElement('button');
-    button.textContent = 'Kopieren';
+    button.textContent = 'Copy';
     button.addEventListener('click',async () => {
       try {
         await navigator.clipboard.writeText(pre.querySelector('code').textContent);
-        button.textContent = 'Kopiert ✓';
+        button.textContent = 'Copied ✓';
       } catch {
-        button.textContent = 'Bitte manuell kopieren';
+        button.textContent = 'Please copy manually';
       }
-      setTimeout(() => { button.textContent = 'Kopieren'; },2000);
+      setTimeout(() => { button.textContent = 'Copy'; },2000);
     });
     pre.append(button);
   }

@@ -36,7 +36,7 @@ import LoomMIDI
     @Published var chosen = 0
     @Published var used = 0
     @Published var backups = StudioFiles.backups
-    @Published var status = "Per USB-Datenkabel verbinden."
+    @Published var status = "Connect with a USB data cable."
     private var original: [UInt8]?
     private var planned: [UInt8]?
     private var hub: MIDIHub?
@@ -56,7 +56,7 @@ import LoomMIDI
         do {
             try StudioFiles.backup(original)
             backups = StudioFiles.backups
-            status = "Gelesene Bank gesichert"
+            status = "Bank backed up"
         } catch { failure?(error.localizedDescription) }
     }
 
@@ -200,7 +200,7 @@ import LoomMIDI
 
     func connect() async {
         guard !busy, link == nil else { return }
-        operation = "Suche LOOM-8"
+        operation = "Searching for LOOM-8"
         progress = 0
         defer { operation = nil }
         do {
@@ -208,7 +208,7 @@ import LoomMIDI
             hub = client
             let result = await Discovery.findLoom(client.pairs())
             guard let found = result.link, let pipe = found.transport as? CoreMIDITransport else {
-                status = result.problem ?? "Kein LOOM-8 gefunden."
+                status = result.problem ?? "LOOM-8 not found."
                 return
             }
             link = found
@@ -236,7 +236,7 @@ import LoomMIDI
                 try pipe.send([0xF0, 0x7D, 0x50, 0x44, 1, 0xF7])
                 try pipe.send([0xF0, 0x7D, 0x50, 0x44, 3, 0xF7])
             }
-            status = "USB-MIDI verbunden"
+            status = "USB MIDI connected"
         } catch { failure?(String(describing: error)) }
     }
 
@@ -254,7 +254,7 @@ import LoomMIDI
         subscriptionRetries = 0
         firmware = nil
         readOK = false
-        status = "USB-MIDI getrennt."
+        status = "USB MIDI disconnected."
     }
 
     func poll() {
@@ -270,14 +270,14 @@ import LoomMIDI
 
     func read() async {
         guard !busy, let link, !isSD else { return }
-        operation = "Bank lesen"
+        operation = "Read bank"
         readOK = false
         progress = 0
         defer { operation = nil }
         do {
             let data = try await link.readBank(progress: progressCallback())
             try load(data)
-            status = "Bank gelesen"
+            status = "Bank loaded"
         } catch { failure?(String(describing: error)) }
     }
 
@@ -307,7 +307,7 @@ import LoomMIDI
 
     func add(_ take: Take) {
         guard readOK, !busy, slots.count < BankLayout.userSlots else { return }
-        guard take.duration <= 36 else { failure?("Für den FM-1 bitte auf maximal 36 Sekunden kürzen."); return }
+        guard take.duration <= 36 else { failure?("Trim to 36 seconds or less for the FM-1."); return }
         do {
             let source = try take.source(StudioFiles.read(take))
             slots.append(Slot(item: .source(source), name: source.name))
@@ -347,12 +347,12 @@ import LoomMIDI
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        guard data.count <= 16 * 1024 * 1024 else { throw StudioError("Die Datei ist zu groß für ein LOOM-8-Backup.") }
+        guard data.count <= 16 * 1024 * 1024 else { throw StudioError("This file is too large for a LOOM-8 backup.") }
         let bytes = Array(data)
         let image = url.pathExtension.lowercased() == "loom8" ? try Loom8Backup.sampleBank(bytes) : bytes
-        guard let image else { throw StudioError("Keine Samplebank enthalten.") }
+        guard let image else { throw StudioError("No sample bank found.") }
         let entries = try BankTransfer.checked(image).filter(\.isFactory)
-        guard !entries.isEmpty else { throw StudioError("Keine Werksklänge enthalten.") }
+        guard !entries.isEmpty else { throw StudioError("No factory sounds found.") }
         factory = entries
         keepFactory = true
         replan()
@@ -369,13 +369,13 @@ import LoomMIDI
 
     func write(restore: URL? = nil) async {
         guard let link, !isSD, readOK, !busy, restore != nil || writable else { return }
-        let task = UIApplication.shared.beginBackgroundTask(withName: "Samplebank")
+        let task = UIApplication.shared.beginBackgroundTask(withName: "Sample bank")
         defer {
             operation = nil
             backups = StudioFiles.backups
             if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
         }
-        operation = "Prüfen · Sichern · Schreiben · Vergleichen"
+        operation = "Check · Back up · Write · Verify"
         progress = 0
         player?.stop()
         do {
@@ -389,10 +389,10 @@ import LoomMIDI
                                                        backup: { try StudioFiles.backup($0) },
                                                        progress: progressCallback())
             try load(answer)
-            status = "Übertragen und geprüft"
+            status = "Transferred and verified"
         } catch {
             readOK = false
-            status = "Übertragung nicht bestätigt. Bank erneut lesen."
+            status = "Transfer unconfirmed. Read the bank again."
             failure?("\(status)\n\(error)")
         }
     }

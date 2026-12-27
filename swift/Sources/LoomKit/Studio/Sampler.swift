@@ -5,7 +5,15 @@ public enum PlayMode: String, Codable, CaseIterable, Sendable {
     case shot = "One Shot", gate = "Gate", loop = "Loop"
 }
 public enum ToneFilter: String, Codable, CaseIterable, Sendable {
-    case off = "Aus", low = "Lowpass", high = "Highpass"
+    case off = "Off", low = "Lowpass", high = "Highpass"
+    public init(from decoder: Decoder) throws {
+        let field = try decoder.singleValueContainer()
+        let value = try field.decode(String.self)
+        guard let filter = Self(rawValue: value == "Aus" ? "Off" : value) else {
+            throw DecodingError.dataCorruptedError(in: field, debugDescription: "Unknown filter")
+        }
+        self = filter
+    }
 }
 public struct StepSound: Equatable, Sendable, Codable {
     public var pitch = 0

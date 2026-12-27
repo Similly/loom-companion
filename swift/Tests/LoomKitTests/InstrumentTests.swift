@@ -1,4 +1,5 @@
 import Testing
+import Foundation
 @testable import LoomKit
 
 private let report: [UInt8] = [
@@ -52,4 +53,14 @@ private let report: [UInt8] = [
             }
         }
     }
+}
+
+@Test func legacyGermanSessions() throws {
+    let decoder = JSONDecoder()
+    for (old, scale) in zip(["Moll","Dur","Dorisch","Mixolydisch","Harm. Moll","Lydisch","Phrygisch","Dur-Penta","Moll-Penta","Chromatisch"], ScaleKind.allCases) {
+        let data = try JSONEncoder().encode(old)
+        #expect(try decoder.decode(ScaleKind.self, from: data) == scale)
+        #expect(try decoder.decode(ScaleKind.self, from: JSONEncoder().encode(scale)) == scale)
+    }
+    #expect(try decoder.decode(ToneFilter.self, from: Data("\"Aus\"".utf8)) == .off)
 }

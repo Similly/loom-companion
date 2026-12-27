@@ -57,8 +57,22 @@ public struct FMTracks: Sendable, Equatable {
 }
 
 public enum ScaleKind: String, CaseIterable, Codable, Sendable {
-    case minor = "Moll", major = "Dur", dorian = "Dorisch", mixolydian = "Mixolydisch", harmonic = "Harm. Moll"
-    case lydian = "Lydisch", phrygian = "Phrygisch", penta = "Dur-Penta", minorPenta = "Moll-Penta", chromatic = "Chromatisch"
+    case minor = "Minor", major = "Major", dorian = "Dorian", mixolydian = "Mixolydian", harmonic = "Harmonic minor"
+    case lydian = "Lydian", phrygian = "Phrygian", penta = "Major pent.", minorPenta = "Minor pent.", chromatic = "Chromatic"
+    // Keep sessions written by the original German UI readable.
+    public init(from decoder: Decoder) throws {
+        let field = try decoder.singleValueContainer()
+        let value = try field.decode(String.self)
+        let legacy: [String: ScaleKind] = [
+            "Moll": .minor, "Dur": .major, "Dorisch": .dorian, "Mixolydisch": .mixolydian,
+            "Harm. Moll": .harmonic, "Lydisch": .lydian, "Phrygisch": .phrygian,
+            "Dur-Penta": .penta, "Moll-Penta": .minorPenta, "Chromatisch": .chromatic
+        ]
+        guard let kind = Self(rawValue: value) ?? legacy[value] else {
+            throw DecodingError.dataCorruptedError(in: field, debugDescription: "Unknown scale")
+        }
+        self = kind
+    }
     public var intervals: [Int] {
         switch self {
         case .minor: [0,2,3,5,7,8,10]
@@ -75,7 +89,7 @@ public enum ScaleKind: String, CaseIterable, Codable, Sendable {
     }
 }
 public enum ColorTone: String, CaseIterable, Sendable {
-    case plain = "Basis", seventh = "7", ninth = "9", major = "Dur", minor = "Moll"
+    case plain = "Basic", seventh = "7", ninth = "9", major = "Major", minor = "Minor"
     case sus2 = "sus2", sus4 = "sus4", dim = "dim", aug = "aug"
 }
 

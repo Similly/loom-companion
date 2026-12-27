@@ -42,7 +42,7 @@ enum StudioFiles {
         }
         guard project.performance.pads.count == 16, (40...260).contains(project.performance.tempo),
               project.takes.allSatisfy({ $0.start >= 0 && $0.end <= $0.count && $0.end > $0.start && $0.rate > 0 })
-        else { throw StudioError("Die gespeicherte Session ist beschädigt.") }
+        else { throw StudioError("The saved session is damaged.") }
         return project
     }
 
@@ -51,13 +51,13 @@ enum StudioFiles {
     }
 
     static func store(_ samples: [Float], take: Take) throws {
-        guard !samples.isEmpty, take.count == samples.count else { throw StudioError("Kein Audiosignal aufgenommen.") }
+        guard !samples.isEmpty, take.count == samples.count else { throw StudioError("No audio was recorded.") }
         try samples.withUnsafeBytes { try Data($0).write(to: audio(take.id), options: .atomic) }
     }
 
     static func read(_ take: Take, range: Range<Int>? = nil) throws -> [Float] {
         let data = try Data(contentsOf: audio(take.id), options: .mappedIfSafe)
-        guard data.count == take.count * 4 else { throw StudioError("Unvollständige Aufnahme.") }
+        guard data.count == take.count * 4 else { throw StudioError("Incomplete recording.") }
         let frames = range ?? (0..<take.count)
         var result = [Float](repeating: 0, count: frames.count)
         _ = result.withUnsafeMutableBytes { data.copyBytes(to: $0, from: (frames.lowerBound*4)..<(frames.upperBound*4)) }
@@ -73,7 +73,7 @@ enum StudioFiles {
         guard rate > 0, file.length > 0, file.length <= min(120 * rate, 12_000_000),
               (1...16).contains(format.channelCount),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else {
-            throw StudioError("Bitte einen Audioclip bis 120 s und maximal 16 Kanälen wählen.")
+            throw StudioError("Choose audio up to 120 seconds with up to 16 channels.")
         }
         var samples = [Float]()
         while true {
@@ -117,7 +117,7 @@ enum StudioFiles {
         let url = folder.appending(path: "\(stamp).lsmp")
         let data = Data(bytes)
         try data.write(to: url, options: .atomic)
-        guard try Data(contentsOf: url) == data else { throw StudioError("Backup konnte nicht geprüft werden.") }
+        guard try Data(contentsOf: url) == data else { throw StudioError("Could not verify backup.") }
         for old in backups.dropFirst(10) { try? FileManager.default.removeItem(at: old) }
     }
 }

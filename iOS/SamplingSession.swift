@@ -4,7 +4,7 @@ import AVFoundation
 import LoomKit
 
 enum SourceBus: String, CaseIterable {
-    case input = "Eingang", app = "App-Mix", both = "Beide"
+    case input = "Input", app = "App mix", both = "Both"
 }
 
 @MainActor final class SamplingSession: ObservableObject {
@@ -31,12 +31,12 @@ enum SourceBus: String, CaseIterable {
         guard target != nil, freeze > 0 else { return }
         if origin == nil { origin = time }
         else { remaining -= 1 }
-        status = remaining == 1 ? "Freeze · 1 Takt übrig" : "Freeze · \(remaining) Takte übrig"
+        status = remaining == 1 ? "Freeze · 1 bar left" : "Freeze · \(remaining) bars left"
         if remaining == 0 { finish(at: time) }
     }
     func stopped() {
         boundaries.removeAll()
-        if freeze > 0 && origin != nil && !busy { cancel(); status = "Freeze abgebrochen · Transport gestoppt" }
+        if freeze > 0 && origin != nil && !busy { cancel(); status = "Freeze canceled · Playback stopped" }
     }
     func cancel() {
         timeout?.cancel()
@@ -50,11 +50,11 @@ enum SourceBus: String, CaseIterable {
     private func reserve(_ index: Int?) -> Bool {
         guard let studio, !capturing else { return false }
         guard let i = index ?? firstFree(), studio.project.performance.slots[i].take == nil else {
-            studio.error = "Bitte zuerst ein Pad freimachen."; return false
+            studio.error = "Free a pad first."; return false
         }
         let recorder = studio.recorder
         if source != .app && (recorder.history == nil || recorder.starting) {
-            studio.error = "Zuerst den Eingang aktivieren oder App-Mix auswählen."; return false
+            studio.error = "Enable the input or choose App mix first."; return false
         }
         input = recorder.history
         bus = source
@@ -65,10 +65,10 @@ enum SourceBus: String, CaseIterable {
     func begin(_ index: Int? = nil, freezeBars: Int = 0) {
         guard reserve(index) else { return }
         freeze = freezeBars; remaining = freezeBars
-        if freeze > 0 { status = "Freeze · Warte auf die nächste Eins" }
+        if freeze > 0 { status = "Freeze · Waiting for the next bar" }
         else {
             origin = now
-            status = "Aufnahme → \(Self.label(target!))"
+            status = "Recording → \(Self.label(target!))"
             timeout = Task { [weak self] in
                 do { try await Task.sleep(for:.seconds(119)) } catch { return }
                 self?.finish()
@@ -77,7 +77,7 @@ enum SourceBus: String, CaseIterable {
     }
     static func label(_ i: Int) -> String { ["A","B","C","D"][i/16] + String(format:"%02d",i%16+1) }
     func skip() {
-        guard boundaries.count > bars else { studio?.error = "Lass erst \(bars) vollständige Takte laufen."; return }
+        guard boundaries.count > bars else { studio?.error = "Wait for \(bars) full bars first."; return }
         guard reserve(nil) else { return }
         freeze = bars
         origin = boundaries[boundaries.count-1-bars]
@@ -93,7 +93,7 @@ enum SourceBus: String, CaseIterable {
             studio.recorder.channels == 10 && studio.recorder.channel >= 3 ? "T\(studio.recorder.channel-2)" : "Take"
         timeout?.cancel()
         busy = true
-        status = "Sichere \(Self.label(index)) …"
+        status = "Saving \(Self.label(index)) …"
         Task {
             let result: ([Float], Int)? = await Task.detached {
                 let range = from..<until
@@ -111,10 +111,10 @@ enum SourceBus: String, CaseIterable {
             busy = false
             cancel()
             guard let (audio,rate) = result else {
-                studio.error = "Für diesen Zeitraum fehlt Audio. Quelle aktivieren und einen vollständigen Takt abwarten."; return
+                studio.error = "No audio available for this range. Enable the source and wait for a full bar."; return
             }
             guard var take = studio.addAudio(audio,rate:rate,name:"\(name) \(Self.label(index))",edit:false) else { return }
-            guard studio.project.performance.slots[index].take == nil else { status = "Pad inzwischen belegt · In Takes gesichert"; return }
+            guard studio.project.performance.slots[index].take == nil else { status = "Pad already in use · Saved to Takes"; return }
             var pad = Pad()
             pad.take = take.id
             if count > 0 {
@@ -130,7 +130,7 @@ enum SourceBus: String, CaseIterable {
             studio.reloadSlot(index)
             studio.patternChanged()
             let audible = audio.contains { abs($0) > 0.00001 }
-            status = "\(Self.label(index)) · " + (!audible ? "Kein Signal · Quelle prüfen" : count > 0 ? "Loop ab nächster Eins" : "Spielbereit")
+            status = "\(Self.label(index)) · " + (!audible ? "No signal · Check source" : count > 0 ? "Loop starts next bar" : "Ready to play")
         }
     }
 }

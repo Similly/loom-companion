@@ -61,7 +61,7 @@ final class Playback: @unchecked Sendable {
               let input = AVAudioPCMBuffer(pcmFormat: source, frameCapacity: AVAudioFrameCount(samples.count)),
               let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: AVAudioFrameCount(capacity)),
               let converter = AVAudioConverter(from: source, to: target) else {
-            throw StudioError("Der Ausschnitt kann nicht geladen werden. Bitte kürzen.")
+            throw StudioError("Cannot load this selection. Trim it first.")
         }
         input.frameLength = input.frameCapacity
         samples.withUnsafeBufferPointer { input.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
@@ -75,7 +75,7 @@ final class Playback: @unchecked Sendable {
             return input
         }
         if let error { throw error }
-        guard status != .error, out.frameLength > 0 else { throw StudioError("Audio-Konvertierung fehlgeschlagen.") }
+        guard status != .error, out.frameLength > 0 else { throw StudioError("Audio conversion failed.") }
         return out
     }
 

@@ -27,8 +27,8 @@ struct SoundEditor: View {
                 guard let audio = try? StudioFiles.read(take,range:range) else { return Double?.none }
                 return SliceGrid.estimate(audio[...], rate:take.rate)
             }.value
-            if let detected { sound.bpm.wrappedValue = detected; result = "Tempo geschätzt · bei Bedarf korrigieren" }
-            else { result = "Kein eindeutiger Puls" }
+            if let detected { sound.bpm.wrappedValue = detected; result = "Estimated tempo · Adjust if needed" }
+            else { result = "No steady pulse detected" }
             analyzing = false
         }
     }
@@ -36,59 +36,59 @@ struct SoundEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Modus",selection:sound.mode) {
+                    Picker("Mode",selection:sound.mode) {
                         ForEach(PlayMode.allCases,id:\.self) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented).onChange(of:s.mode) { _,mode in
                         if mode != .loop { sound.frozenBars.wrappedValue = 0 }
                     }
-                    Toggle("Rückwärts",isOn:sound.reverse)
-                    Stepper(s.choke == 0 ? "Choke aus" : "Choke-Gruppe \(s.choke)",value:sound.choke,in:0...8)
+                    Toggle("Reverse",isOn:sound.reverse)
+                    Stepper(s.choke == 0 ? "Choke off" : "Choke group \(s.choke)",value:sound.choke,in:0...8)
                     if s.mode == .loop {
-                        Toggle("Mit Transport starten",isOn:Binding(get:{ s.frozenBars > 0 },set:{
+                        Toggle("Start with transport",isOn:Binding(get:{ s.frozenBars > 0 },set:{
                             sound.frozenBars.wrappedValue = $0 ? max(1,take?.bars ?? 1) : 0
                         }))
                     }
-                } footer: { Text("Gate klingt beim Halten. Loop startet und stoppt per Tipp. Pads derselben Choke-Gruppe stoppen einander.") }
-                Section("Tonhöhe") {
-                    Stepper("Pitch · \(s.pitch) Halbtöne",value:sound.pitch,in:-24...24)
-                    Stepper("Fine · \(s.fine) Cent",value:sound.fine,in:-100...100)
-                    Toggle("COND · Grundton folgen",isOn:sound.follow)
-                    Text("Stimmt den Grundton des Samples auf den aktuellen Akkord. Grundton im Chop-Editor prüfen. Für Keys und Chords gilt die Tonart des FM-1.").font(.footnote)
+                } footer: { Text("Hold to play in Gate mode. Tap to start or stop a loop. Pads in the same choke group cut each other off.") }
+                Section("Pitch") {
+                    Stepper("Pitch · \(s.pitch) semitones",value:sound.pitch,in:-24...24)
+                    Stepper("Fine · \(s.fine) cents",value:sound.fine,in:-100...100)
+                    Toggle("COND · Follow root",isOn:sound.follow)
+                    Text("Tunes the sample to the current chord. Check its root in Chop. Keys and Chords use the FM-1 key.").font(.footnote)
                 }
                 Section {
                     Toggle("Time-Stretch",isOn:sound.sync)
                     Stepper(String(format:"Original · %.1f BPM",s.bpm),value:sound.bpm,in:30...300,step:0.5)
-                    Button(analyzing ? "Analysiere …" : "BPM erkennen") { estimate() }.disabled(analyzing)
+                    Button(analyzing ? "Analyzing …" : "Detect BPM") { estimate() }.disabled(analyzing)
                     if !result.isEmpty { Text(result).font(.footnote) }
-                } header: { Text("Tempo") } footer: { Text("Sync folgt dem laufenden Tempo. Die Tonhöhe bleibt separat einstellbar.") }
-                Section("Pegel & Panorama") {
-                    slider("Pegel",$studio.project.performance.slots[slot].volume)
+                } header: { Text("Tempo") } footer: { Text("Sync follows the current tempo. Adjust pitch separately.") }
+                Section("Level & pan") {
+                    slider("Level",$studio.project.performance.slots[slot].volume)
                     slider("Pan",sound.pan,-1...1)
                 }
-                Section("Hüllkurve · Sekunden") {
+                Section("Envelope · seconds") {
                     slider("Attack",sound.attack,0...2)
-                    slider("Decay · 0 hält den Pegel",sound.decay,0...4)
+                    slider("Decay · 0 sustains the level",sound.decay,0...4)
                     slider("Release",sound.release,0...3)
                 }
                 Section("Filter") {
-                    Picker("Typ",selection:sound.filter) {
+                    Picker("Type",selection:sound.filter) {
                         ForEach(ToneFilter.allCases,id:\.self) { Text($0.rawValue).tag($0) }
                     }
                     slider("Cutoff",sound.cutoff)
-                    slider("Resonanz",sound.resonance)
+                    slider("Resonance",sound.resonance)
                 }
-                Section("Farbe") {
+                Section("Color") {
                     slider("Drive",sound.drive)
                     slider("Bitcrush",sound.crush)
-                    slider("Sättigung",sound.saturation)
+                    slider("Saturation",sound.saturation)
                 }
-                Button("Klang zurücksetzen") { sound.wrappedValue = Sound() }
+                Button("Reset sound") { sound.wrappedValue = Sound() }
             }.navigationTitle(SamplingSession.label(slot)+" · "+(take?.name ?? "Sound")).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement:.topBarLeading) {
-                        Button { studio.player.trigger(slot%16) } label: { Label("Anhören",systemImage:"play.fill") }
+                        Button { studio.player.trigger(slot%16) } label: { Label("Preview",systemImage:"play.fill") }
                     }
-                    ToolbarItem(placement:.confirmationAction) { Button("Fertig") { dismiss() } }
+                    ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } }
                 }
         }
     }
@@ -109,12 +109,12 @@ struct StepEdit: View {
                 if value.cutoff != nil {
                     Slider(value:Binding(get:{value.cutoff ?? 0.6},set:{value.cutoff=$0}))
                 }
-                Button("Step-Werte löschen",role:.destructive) {
+                Button("Clear step settings",role:.destructive) {
                     studio.project.performance.slots[slot].locks?[step] = nil; dismiss()
                 }
             }.navigationTitle("Step \(step%64+1)").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    Button("Sichern") {
+                    Button("Save") {
                         var pad = studio.project.performance.slots[slot]
                         var locks = pad.locks ?? [:]
                         locks[step] = value
@@ -152,7 +152,7 @@ struct Perform: View {
                 }
                 VStack(spacing:6) {
                     Text(selected.rawValue).font(.title2.bold())
-                    Text("X · Intensität    Y · Mix").mono(11)
+                    Text("X · Intensity    Y · Mix").mono(11)
                 }.opacity(active == nil ? 0.8 : 0.35)
                 if active != nil {
                     Circle().fill(Color.jade).frame(width:24,height:24).position(x:geo.size.width*point.x,y:geo.size.height*point.y)
@@ -167,18 +167,18 @@ struct Perform: View {
     private var surface: some View {
         VStack(spacing:9) {
             HStack {
-                Text("App-Mix").font(.headline)
+                Text("App mix").font(.headline)
                 Spacer()
                 Button {
                     if session.target != nil {
                         if session.freezing { session.cancel() } else { session.finish() }
                     } else { session.source = .app; session.begin() }
                 } label: {
-                    Label(session.target == nil ? "Resample" : "Stopp",systemImage:session.target == nil ? "record.circle" : "stop.fill")
+                    Label(session.target == nil ? "Resample" : "Stop",systemImage:session.target == nil ? "record.circle" : "stop.fill")
                 }.tint(.red).disabled(session.busy)
             }
             xy
-            Text(session.status.isEmpty ? "Effekt halten oder im Feld bewegen" : session.status).font(.caption).foregroundStyle(.secondary)
+            Text(session.status.isEmpty ? "Hold an effect or drag across the pad" : session.status).font(.caption).foregroundStyle(.secondary)
         }
     }
     private var controls: some View {

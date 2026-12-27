@@ -14,9 +14,9 @@ struct Transport: View {
     private var external: Bool { bank.firmware != nil && p.follow }
     private var running: Bool { studio.playing != nil }
     private var state: String {
-        if !external { return running ? "Intern · läuft" : "Intern" }
-        if studio.waitingForDownbeat { return "Auf Eins tippen" }
-        return running ? "FM-1 · synchron" : "PLAY am FM-1"
+        if !external { return running ? "Internal · running" : "Internal" }
+        if studio.waitingForDownbeat { return "Tap One on the downbeat" }
+        return running ? "FM-1 · synced" : "PLAY on FM-1"
     }
     private var tempo: String {
         if external { return studio.bpm.map { String(Int($0.rounded())) } ?? "––" }
@@ -24,9 +24,9 @@ struct Transport: View {
     }
     private var loop: String {
         switch studio.gate {
-        case .muted: return "Loop aus"
-        case .queued: return "Ab Eins"
-        case .on: return "Loop an"
+        case .muted: return "Loop off"
+        case .queued: return "Next bar"
+        case .on: return "Loop on"
         }
     }
     var body: some View {
@@ -34,7 +34,7 @@ struct Transport: View {
             HStack(spacing: 10) {
                 if external {
                     if studio.waitingForDownbeat {
-                        Button("Eins") { studio.player.joinOnOne() }
+                        Button("One") { studio.player.joinOnOne() }
                             .font(.subheadline.bold()).frame(width: 48, height: 48)
                             .foregroundStyle(.black).background(Color.ember, in: Circle())
                     } else {
@@ -48,7 +48,7 @@ struct Transport: View {
                         Image(systemName: running ? "stop.fill" : "play.fill")
                             .font(.title3).frame(width: 46, height: 46)
                             .foregroundStyle(.black).background(Color.ember, in: Circle())
-                    }.accessibilityLabel(running ? "Stopp" : "Start")
+                    }.accessibilityLabel(running ? "Stop" : "Start")
                 }
                 Button { studio.routing = true } label: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -91,45 +91,45 @@ struct Routing: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Taktquelle") {
-                    Picker("Taktquelle", selection: $studio.project.performance.follow) {
-                        Text("FM-1 automatisch").tag(true)
-                        Text("Intern").tag(false)
+                Section("Clock source") {
+                    Picker("Clock source", selection: $studio.project.performance.follow) {
+                        Text("FM-1 Auto").tag(true)
+                        Text("Internal").tag(false)
                     }.pickerStyle(.segmented)
                     if !p.follow || bank.firmware == nil {
-                        Stepper("Intern · \(p.tempo) BPM", value: $studio.project.performance.tempo, in: 40...260)
+                        Stepper("Internal · \(p.tempo) BPM", value: $studio.project.performance.tempo, in: 40...260)
                     }
                     if p.follow {
-                        Text("Ohne Verbindung startet die App selbst. Bei verbundenem FM-1 dort CLOCK auf send stellen und PLAY drücken. Beim späteren Verbinden auf der ersten Zählzeit „Eins“ tippen.").font(.footnote)
+                        Text("When disconnected, use the app transport. On the FM-1 set CLOCK to send and press PLAY. If you connect mid-song, tap One on the next downbeat.").font(.footnote)
                     }
                 }
-                Section("FM-1 spielt App-Samples") {
-                    Picker("MIDI-Eingang", selection: Binding(get: { p.inputEnabled ? p.channel : -1 }, set: { v in
+                Section("FM-1 plays app samples") {
+                    Picker("MIDI input", selection: Binding(get: { p.inputEnabled ? p.channel : -1 }, set: { v in
                         studio.project.performance.inputEnabled = v >= 0
                         if v >= 0 { studio.project.performance.channel = v }
                     })) {
-                        Text("Aus").tag(-1)
-                        Text("Alle Kanäle").tag(0)
-                        ForEach(1...16, id: \.self) { Text("Kanal \($0)").tag($0) }
+                        Text("Off").tag(-1)
+                        Text("All channels").tag(0)
+                        ForEach(1...16, id: \.self) { Text("Channel \($0)").tag($0) }
                     }
                     if p.inputEnabled {
                         Stepper("Pad 01 · \(SampleNames.noteName(p.inputBase)) (\(p.inputBase))", value: $studio.project.performance.inputBase, in: 0...112)
-                        Text("Eine Spur mit der Engine midi kann die 16 Samples ab dieser Note spielen. Nutze dafür einen eigenen Kanal.").font(.footnote)
+                        Text("A track using the midi engine can play all 16 samples from this note. Give it a dedicated channel.").font(.footnote)
                     }
                 }
-                Section("Pads spielen FM-1") {
-                    Stepper("Startnote · \(SampleNames.noteName(p.base)) (\(p.base))", value: $studio.project.performance.base, in: 0...112)
+                Section("Pads play FM-1") {
+                    Stepper("Base note · \(SampleNames.noteName(p.base)) (\(p.base))", value: $studio.project.performance.base, in: 0...112)
                     Stepper("Velocity · \(p.velocity)", value: $studio.project.performance.velocity, in: 1...127)
                     if p.target == 16 && bank.instruments == nil {
-                        Text("Aktive Spur nutzt Kanal 16. Am FM-1 OTHER CHANNELS auf play selected stellen.").font(.footnote)
+                        Text("Active track uses channel 16. Set OTHER CHANNELS to play selected on the FM-1.").font(.footnote)
                     }
                 }
                 Section("Audio") {
-                    LabeledContent("Ausgang", value: studio.outputRoute.isEmpty ? "System" : studio.outputRoute)
-                    Text("Am FM-1 mit LOOM-8 USB unter SETTINGS den USB RETURN aufdrehen und BT AUDIO ausschalten.").font(.footnote)
+                    LabeledContent("Output", value: studio.outputRoute.isEmpty ? "System" : studio.outputRoute)
+                    Text("On the FM-1 with LOOM-8 USB, turn up USB RETURN in SETTINGS and switch off BT AUDIO.").font(.footnote)
                 }
             }.navigationTitle("Timing & MIDI").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Fertig") { studio.routing = false } }
+                .toolbar { Button("Done") { studio.routing = false } }
         }
     }
 }
@@ -157,7 +157,7 @@ struct Live: View {
         if !p.destination.remote { return "iPhone · Samples" }
         if direct { return "Conductor" }
         if let track { return "T\(track.id) · \(track.name)" }
-        return p.target == 16 ? "FM-1 · Aktiv" : "FM-1 · T\(p.target)"
+        return p.target == 16 ? "FM-1 · Active" : "FM-1 · T\(p.target)"
     }
 
     private var instrumentBar: some View {
@@ -176,7 +176,7 @@ struct Live: View {
             } else {
                 Menu {
                     if track != nil {
-                        Button("Automatisch · \(automatic.rawValue)") { reset() }
+                        Button("Auto · \(automatic.rawValue)") { reset() }
                     }
                     ForEach(LayoutKind.allCases, id: \.self) { kind in
                         Button { bank.releaseAll(); choice = kind } label: {
@@ -193,12 +193,12 @@ struct Live: View {
             if layout != .pads && !direct {
                 Button { bank.releaseAll(); options = true } label: {
                     Image(systemName: "slider.horizontal.3").frame(width: 30, height: 36)
-                }.accessibilityLabel("Spieloptionen")
+                }.accessibilityLabel("Play options")
             }
             Button { studio.fullPlay.toggle() } label: {
                 Image(systemName: studio.fullPlay ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                     .frame(width: 30, height: 36)
-            }.foregroundStyle(.secondary).accessibilityLabel(studio.fullPlay ? "Vollbild beenden" : "Vollbild")
+            }.foregroundStyle(.secondary).accessibilityLabel(studio.fullPlay ? "Exit full screen" : "Full screen")
         }.font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)
     }
 
@@ -216,27 +216,27 @@ struct Live: View {
             List {
                 Section {
                     Button { select(16) } label: {
-                        Label("FM-1 · Aktiver Spur folgen", systemImage: p.destination.remote && p.target == 16 ? "checkmark.circle.fill" : "link")
+                        Label("FM-1 · Follow active track", systemImage: p.destination.remote && p.target == 16 ? "checkmark.circle.fill" : "link")
                     }.accessibilityIdentifier("follow-fm")
                     Button { select(nil) } label: {
-                        Label("iPhone · Samplebank", systemImage: p.destination == .samples ? "checkmark.circle.fill" : "iphone")
+                        Label("iPhone · Sample bank", systemImage: p.destination == .samples ? "checkmark.circle.fill" : "iphone")
                     }.accessibilityIdentifier("local-bank")
                     if bank.firmware == nil {
-                        Button("FM-1 verbinden") { Task { await bank.connect() } }.disabled(bank.busy)
+                        Button("Connect FM-1") { Task { await bank.connect() } }.disabled(bank.busy)
                     }
-                } footer: { Text("Der Sample-Loop läuft unabhängig von der Spielfläche weiter.") }
+                } footer: { Text("Your sample loop keeps playing across layouts.") }
                 if p.destination.remote {
                     Section {
-                        Toggle("Samples zusätzlich spielen", isOn: Binding(get: { p.destination == .layer }, set: {
+                        Toggle("Layer app samples", isOn: Binding(get: { p.destination == .layer }, set: {
                             studio.project.performance.destination = $0 ? .layer : .hardware
                         })).accessibilityIdentifier("layer")
                     }
                 }
-                Section("Feste FM-1-Spur") {
+                Section("Fixed FM-1 track") {
                     ForEach(1...8, id: \.self) { id in
                         Button { select(id) } label: {
                             HStack {
-                                Text("T\(id) · " + (bank.instruments?.track(id)?.name ?? "Kanal \(id)"))
+                                Text("T\(id) · " + (bank.instruments?.track(id)?.name ?? "Channel \(id)"))
                                 Spacer()
                                 if p.destination.remote && p.target == id { Image(systemName: "checkmark") }
                             }
@@ -244,7 +244,7 @@ struct Live: View {
                     }
                 }
             }.navigationTitle("Instrument").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Fertig") { choosing = false } }
+                .toolbar { Button("Done") { choosing = false } }
         }.presentationDetents([.medium, .large])
     }
 
@@ -255,8 +255,8 @@ struct Live: View {
                     .foregroundStyle(c.record == 0 ? Color.jade : .red)
                 Text(c.chord).font(.headline)
                 Spacer(minLength: 0)
-                Text(c.leader == 0 ? "Szene \(c.scene)" : "T\(c.leader) führt")
-                if direct { Text(c.hear == 0 ? "Hear aus" : "Hear T\(c.hear)") }
+                Text(c.leader == 0 ? "Scene \(c.scene)" : "T\(c.leader) leads")
+                if direct { Text(c.hear == 0 ? "Hear off" : "Hear T\(c.hear)") }
                 Image(systemName: "chevron.right").font(.caption2)
             }.font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 12)
                 .frame(height: compact ? 29 : 38).background(Color.jade.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
@@ -266,24 +266,24 @@ struct Live: View {
     private func overview(_ c: Conductor) -> some View {
         NavigationStack {
             List {
-                Section("Szene \(c.scene) · \(c.tonality)") {
-                    LabeledContent("Akkord", value: c.chord)
-                    LabeledContent("Führung", value: c.leader == 0 ? "COND" : "T\(c.leader)")
-                    LabeledContent("Hear", value: c.hear == 0 ? "Aus" : "T\(c.hear)")
-                    Text(c.leader > 0 ? "T\(c.leader) gibt den Akkord vor. Die COND-Steps pausieren. Zum direkten Einspielen unter COND → EDIT → Follow die Führung am FM-1 ausschalten." :
-                            "Am FM-1 COND wählen und REC + PLAY drücken. Für die Eingabe Schritt für Schritt bei gestopptem Transport REC antippen. Unter EDIT → Hear eine Spur zum Vorhören wählen.")
+                Section("Scene \(c.scene) · \(c.tonality)") {
+                    LabeledContent("Chord", value: c.chord)
+                    LabeledContent("Leader", value: c.leader == 0 ? "COND" : "T\(c.leader)")
+                    LabeledContent("Hear", value: c.hear == 0 ? "Off" : "T\(c.hear)")
+                    Text(c.leader > 0 ? "T\(c.leader) sets the chord. COND steps are paused. To play directly, turn off Follow under COND → EDIT on the FM-1." :
+                            "Select COND on the FM-1. Press REC + PLAY to record live or REC while stopped for step entry. Choose a preview track under EDIT → Hear.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
                     ForEach(1...8, id: \.self) { i in
                         LabeledContent("T\(i) · " + (bank.instruments?.track(i)?.name ?? "–"),
-                            value: c.leader == i ? "Führt" : c.modes[i-1].name)
+                            value: c.leader == i ? "Leads" : c.modes[i-1].name)
                     }
-                } header: { Text("Spuren") } footer: {
-                    Text("Am FM-1 pro Spur unter EDIT → SEL → Follows Conductor einstellen. Für Basslinien eignet sich Diatonic. Der zusätzliche App-Bass pausiert auf folgenden Spuren.")
+                } header: { Text("Tracks") } footer: {
+                    Text("Set EDIT → SEL → Follows Conductor on each FM-1 track. Try Diatonic for bass lines. App bass pauses on tracks that follow the conductor.")
                 }
             }.navigationTitle("Conductor").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Fertig") { details = false } }
+                .toolbar { Button("Done") { details = false } }
         }
     }
 
@@ -294,32 +294,32 @@ struct Live: View {
                     Button("\(number(i)) · \(take.name)") { bank.releaseAll(); studio.selected = i }
                 }
             }
-            Button("Sample belegen") { bank.releaseAll(); studio.assignPad = studio.selected }
+            Button("Assign sample") { bank.releaseAll(); studio.assignPad = studio.selected }
         } label: {
-            Label(studio.take(for: studio.selected)?.name ?? "Belegen", systemImage: "waveform")
+            Label(studio.take(for: studio.selected)?.name ?? "Assign", systemImage: "waveform")
             Image(systemName: "chevron.down").font(.caption2)
         }.font(.caption.bold()).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var guidance: some View {
         if p.destination.remote && bank.firmware == nil {
-            Button("FM-1 verbinden") { Task { await bank.connect() } }.disabled(bank.busy)
+            Button("Connect FM-1") { Task { await bank.connect() } }.disabled(bank.busy)
         } else if direct && cond?.hear == 0 {
-            Text("Vorhören am FM-1 · COND → EDIT → Regler 3 (Hear)")
+            Text("Preview on FM-1 · COND → EDIT → knob 3 (Hear)")
         } else if let track, track.engine == 9 {
-            Text("MIDI-Spur · Für Ton am FM-1 einen Synth wählen.")
+            Text("MIDI track · Choose a synth to hear the FM-1.")
         } else if let track, (track.engine == 6 || track.sliced) && track.count == 0 {
-            Text("Auf dieser Spur fehlt ein Sample.")
+            Text("This track needs a sample.")
         } else if let track, bank.instruments?.tracks.filter({ $0.channel == track.channel }).count ?? 0 > 1 {
-            Text("Kanal \(track.channel) spielt mehrere FM-1-Spuren.")
+            Text("Channel \(track.channel) plays multiple FM-1 tracks.")
         } else if p.destination.remote && bank.firmware != nil && track == nil && !direct {
-            Text("Manuell · Für COND und Spurerkennung LOOM-8 USB3 installieren.")
+            Text("Manual · Install LOOM-8 USB3 for COND and track detection.")
         } else if track?.mono == true && layout == .chords {
-            Text("Mono · Der FM-1 spielt den Grundton.")
+            Text("Mono · FM-1 plays the root.")
         } else if track?.sliced == true && layout != .pads {
-            Text("Die Noten dieser Spur lösen Slices aus.")
+            Text("Notes on this track trigger slices.")
         } else if p.destination.local && layout != .pads && studio.take(for: studio.selected) == nil {
-            Text("Oben ein Sample zum Spielen auswählen.")
+            Text("Choose a sample above to play.")
         }
     }
 
@@ -367,19 +367,19 @@ struct Live: View {
                     HStack {
                         Menu {
                             Picker("Note Repeat", selection: $bank.kitRepeat) {
-                                Text("Aus").tag(0)
+                                Text("Off").tag(0)
                                 Text("1/8").tag(2)
                                 Text("1/16").tag(1)
                             }
                         } label: {
-                            Label(bank.kitRepeat == 0 ? "Repeat aus" : bank.kitRepeat == 1 ? "Repeat 1/16" : "Repeat 1/8", systemImage: "repeat")
+                            Label(bank.kitRepeat == 0 ? "Repeat off" : bank.kitRepeat == 1 ? "Repeat 1/16" : "Repeat 1/8", systemImage: "repeat")
                         }.font(.subheadline.bold()).tint(bank.kitRepeat == 0 ? Color.secondary : .jade)
                         Spacer()
                         Stepper("Vel \(p.velocity)", value: $studio.project.performance.velocity, in: 1...127)
                             .fixedSize().mono(12)
                     }.padding(.horizontal, 6)
                     if bank.kitRepeat > 0 && studio.playing == nil {
-                        Text("Transport starten und ein Pad halten.").font(.caption).foregroundStyle(.secondary)
+                        Text("Start playback and hold a pad.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 if let track, track.sliced && track.count > 16 {
@@ -390,35 +390,35 @@ struct Live: View {
                     }.pickerStyle(.segmented).onChange(of: page) { _, _ in bank.releaseAll() }
                 } else if p.destination.remote && !mapped {
                     HStack {
-                        Button { studio.project.performance.base -= 12 } label: { Label("Okt.", systemImage: "minus") }.disabled(p.base < 12)
+                        Button { studio.project.performance.base -= 12 } label: { Label("Oct.", systemImage: "minus") }.disabled(p.base < 12)
                         Spacer()
                         Text("\(SampleNames.noteName(p.base)) – \(SampleNames.noteName(p.base + 15))").mono(13)
                         Spacer()
-                        Button { studio.project.performance.base += 12 } label: { Label("Okt.", systemImage: "plus") }.disabled(p.base > 100)
+                        Button { studio.project.performance.base += 12 } label: { Label("Oct.", systemImage: "plus") }.disabled(p.base > 100)
                     }.buttonStyle(.bordered).font(.subheadline.bold())
                 }
                 if p.destination.local {
                     HStack {
                         Button { bank.releaseAll(); studio.assignPad = studio.selected } label: {
                             Text(number(studio.selected)).mono().foregroundStyle(ink(studio.selected))
-                            Text(studio.take(for: studio.selected)?.name ?? "Belegen").lineLimit(1)
+                            Text(studio.take(for: studio.selected)?.name ?? "Assign").lineLimit(1)
                             Image(systemName: "chevron.down").font(.caption)
                         }.foregroundStyle(.primary)
                         Spacer()
                         SampleBrowserButton(studio: studio)
                         if let take = studio.take(for: studio.selected) {
                             Button { studio.editor = take } label: { Image(systemName: "waveform").frame(width: 36, height: 34) }
-                                .accessibilityLabel("Sample bearbeiten")
+                                .accessibilityLabel("Edit sample")
                         }
                         Button { studio.fullPlay = false; studio.page = .sequence } label: { Label("Steps", systemImage: "square.grid.3x2.fill") }.buttonStyle(.bordered)
                     }.font(.subheadline.bold()).padding(10).background(Color.panel, in: RoundedRectangle(cornerRadius: 16))
                 }
                 if p.destination == .layer {
-                    Text("Layer spielt Sample und FM-1 gleichzeitig.").font(.caption).foregroundStyle(.secondary)
+                    Text("Layer plays the sample and FM-1 together.").font(.caption).foregroundStyle(.secondary)
                 } else if p.destination == .samples && !p.hasSteps {
-                    Button("Noch kein Loop · Im Sequencer Steps setzen →") { studio.page = .sequence }.font(.footnote.weight(.medium))
+                    Button("No loop yet · Add steps in Sequencer →") { studio.page = .sequence }.font(.footnote.weight(.medium))
                 }
-                if studio.project.takes.isEmpty { Button("Drum-Pads laden") { studio.starter() } }
+                if studio.project.takes.isEmpty { Button("Load drum pads") { studio.starter() } }
             }.frame(maxWidth: 560).frame(maxWidth: .infinity)
         }.scrollBounceBehavior(.basedOnSize)
     }
@@ -514,7 +514,7 @@ private struct PadView: View {
                 touch(true)
                 Task { try? await Task.sleep(for: .milliseconds(140)); touch(false) }
             }
-            .accessibilityAction(named: "Belegen") { studio.assignPad = index }
+            .accessibilityAction(named: "Assign") { studio.assignPad = index }
     }
 }
 
@@ -553,10 +553,10 @@ struct StepGrid: View {
                 }.accessibilityLabel("Pattern " + letters[slot])
             }
             Menu {
-                Picker("Länge", selection: $studio.project.performance.length) {
+                Picker("Length", selection: $studio.project.performance.length) {
                     ForEach([16,32,64], id: \.self) { Text("\($0) Steps").tag($0) }
                 }
-                Section("Pattern \(letters[p.variant]) kopieren nach") {
+                Section("Copy pattern \(letters[p.variant]) to") {
                     ForEach(0..<4, id: \.self) { slot in
                         if slot != p.variant { Button(letters[slot]) { copyTo = slot } }
                     }
@@ -568,9 +568,9 @@ struct StepGrid: View {
                     .background(Color.panel, in: RoundedRectangle(cornerRadius: 10))
             }.accessibilityIdentifier("length")
         }
-        .confirmationDialog("Pattern ersetzen?", isPresented: Binding(get: { copyTo != nil }, set: { if !$0 { copyTo = nil } }), titleVisibility: .visible) {
+        .confirmationDialog("Replace pattern?", isPresented: Binding(get: { copyTo != nil }, set: { if !$0 { copyTo = nil } }), titleVisibility: .visible) {
             if let slot = copyTo {
-                Button("Pattern \(letters[slot]) überschreiben", role: .destructive) {
+                Button("Overwrite pattern \(letters[slot])", role: .destructive) {
                     studio.project.performance.select(slot, copy: true)
                     undo = nil
                 }
@@ -589,14 +589,14 @@ struct StepGrid: View {
             BankStrip(studio:studio).onChange(of:p.bank) { _,_ in undo = nil }
             patterns
             if p.length > 16 {
-                Picker("Takt", selection: $bar) {
+                Picker("Bar", selection: $bar) {
                     ForEach(0..<(p.length/16), id: \.self) { n in
-                        Text((studio.playing.map { $0/16 == n } == true ? "▶ " : "") + "Takt \(n+1)").tag(n)
+                        Text((studio.playing.map { $0/16 == n } == true ? "▶ " : "") + "Bar \(n+1)").tag(n)
                     }
                 }.pickerStyle(.segmented)
             }
             HStack(spacing: 0) {
-                Caption("Spur").frame(width: 82, alignment: .leading)
+                Caption("Track").frame(width: 82, alignment: .leading)
                 ForEach(0..<4, id: \.self) { i in
                     Text("\(i+1)").mono(11).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -608,12 +608,12 @@ struct StepGrid: View {
                     }
                     if let i = p.pads.firstIndex(where: { $0.take == nil }) {
                         Button { studio.assignPad = i } label: {
-                            Label("Sample hinzufügen", systemImage: "plus.circle").font(.subheadline.weight(.medium))
+                            Label("Add sample", systemImage: "plus.circle").font(.subheadline.weight(.medium))
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }.background(Color.panel, in: RoundedRectangle(cornerRadius: 12))
                     }
                     if !p.hasSteps {
-                        Text("Wähle ein Sample und tippe unten auf die Schritte, an denen es spielen soll.")
+                        Text("Select a sample and tap the steps below to play it.")
                             .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(10)
                     }
                 }
@@ -636,21 +636,21 @@ struct StepGrid: View {
                     if let (_, i, old) = undo { studio.project.performance.pads[i].steps = old; undo = nil }
                 } label: {
                     Image(systemName: "arrow.uturn.backward").frame(width: 32, height: 34)
-                }.disabled(undo == nil).accessibilityLabel("Rückgängig")
+                }.disabled(undo == nil).accessibilityLabel("Undo")
                 Menu {
-                    Button("Sample wechseln") { studio.assignPad = selected }
-                    Button("Sample bearbeiten") { studio.editor = studio.take(for: selected) }
-                    Section("Diesen Takt füllen") {
+                    Button("Change sample") { studio.assignPad = selected }
+                    Button("Edit sample") { studio.editor = studio.take(for: selected) }
+                    Section("Fill this bar") {
                         ForEach([4,2,1], id: \.self) { stride in
-                            Button(stride == 1 ? "Jeden Step" : "Jeden \(stride). Step") {
+                            Button(stride == 1 ? "Every step" : "Every \(stride) steps") {
                                 let mask: UInt64 = stride == 1 ? 0xffff : stride == 2 ? 0x5555 : 0x1111
                                 edit(selected, (p.pads[selected].steps & ~barMask) | mask << (bar * 16))
                             }
                         }
                     }
-                    Button("Takt leeren", role: .destructive) { edit(selected, p.pads[selected].steps & ~barMask) }
+                    Button("Clear bar", role: .destructive) { edit(selected, p.pads[selected].steps & ~barMask) }
                 } label: { Image(systemName: "ellipsis.circle").font(.title3).frame(width: 36, height: 34) }
-                    .accessibilityLabel("Spur bearbeiten")
+                    .accessibilityLabel("Edit track")
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 8), spacing: 6) {
                 ForEach(0..<16, id: \.self) { n in
@@ -662,12 +662,12 @@ struct StepGrid: View {
                             .background(on ? ink(selected) : .primary.opacity(n%4 == 0 ? 0.21 : 0.085), in: RoundedRectangle(cornerRadius: 9))
                             .overlay { if studio.playing == step { RoundedRectangle(cornerRadius: 9).stroke(Color.primary, lineWidth: 2) } }
                     }.contextMenu {
-                        Button("Step-Klang") { editedStep = p.variant*64+step }
+                        Button("Step sound") { editedStep = p.variant*64+step }
                     }.overlay(alignment:.topTrailing) {
                         if p.pads[selected].locks?[p.variant*64+step] != nil {
                             Circle().fill(Color.jade).frame(width:6,height:6).padding(3).allowsHitTesting(false)
                         }
-                    }.accessibilityIdentifier("step-\(step)").accessibilityValue(on ? "Ein" : "Aus")
+                    }.accessibilityIdentifier("step-\(step)").accessibilityValue(on ? "On" : "Off")
                 }
             }
         }.padding(12).background(Color.panel, in: RoundedRectangle(cornerRadius: 17))
@@ -712,7 +712,7 @@ private struct TrackLine: View {
                         .frame(maxWidth: .infinity).frame(height: 34)
                         .padding(.horizontal, 1).padding(.leading, n%4 == 0 ? 3 : 0)
                         .frame(height: 46).contentShape(Rectangle())
-                }.accessibilityLabel("Pad \(index+1), Step \(step+1)").accessibilityValue(on ? "Ein" : "Aus")
+                }.accessibilityLabel("Pad \(index+1), Step \(step+1)").accessibilityValue(on ? "On" : "Off")
             }
         }.opacity(pad.muted || (!studio.solos.isEmpty && !studio.solos.contains(index+studio.project.performance.offset)) ? 0.48 : 1)
     }
@@ -724,19 +724,19 @@ struct Mixer: View {
         VStack(spacing: 12) {
             VStack(spacing: 7) {
                 HStack {
-                    Label("App-Mix", systemImage: "waveform").font(.headline)
+                    Label("App mix", systemImage: "waveform").font(.headline)
                     Spacer()
                     Text("\(Int((studio.project.performance.master * 100).rounded())) %").mono()
                 }
-                Slider(value: $studio.project.performance.master, in: 0...1).tint(.jade).accessibilityLabel("App-Lautstärke")
-                Text(studio.outputRoute.isEmpty ? "Systemausgang" : studio.outputRoute)
+                Slider(value: $studio.project.performance.master, in: 0...1).tint(.jade).accessibilityLabel("App volume")
+                Text(studio.outputRoute.isEmpty ? "System output" : studio.outputRoute)
                     .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }.panel()
             BankStrip(studio:studio)
             HStack {
                 Caption("Samples")
                 Spacer()
-                Button("Alle hörbar") {
+                Button("Unmute all") {
                     studio.solos.removeAll()
                     for i in 0..<64 { studio.project.performance.slots[i].muted = false }
                 }.font(.subheadline)
@@ -746,7 +746,7 @@ struct Mixer: View {
                     ForEach(0..<16, id: \.self) { i in
                         if let take = studio.take(for: i) { channel(i, name: take.name) }
                     }
-                    Button("Samples belegen") { studio.page = .sampler }.padding()
+                    Button("Assign samples") { studio.page = .sampler }.padding()
                 }
             }
         }.padding(.horizontal, 14)
@@ -762,20 +762,20 @@ struct Mixer: View {
                     Text(name).font(.subheadline.bold()).lineLimit(1)
                 }.frame(width: 70, alignment: .leading)
             }.foregroundStyle(.primary)
-            Slider(value: $studio.project.performance.pads[i].volume, in: 0...1).tint(ink(i)).accessibilityLabel("Pegel \(name)")
+            Slider(value: $studio.project.performance.pads[i].volume, in: 0...1).tint(ink(i)).accessibilityLabel("Level \(name)")
             Button("M") {
                 studio.project.performance.pads[i].muted.toggle()
                 if solo { studio.solos.remove(slot) }
             }
                 .mono(14).frame(width: 38, height: 40).foregroundStyle(pad.muted ? Color.black : .primary)
                 .background(pad.muted ? Color.ember : .primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                .accessibilityLabel("Mute \(name)").accessibilityValue(pad.muted ? "Ein" : "Aus")
+                .accessibilityLabel("Mute \(name)").accessibilityValue(pad.muted ? "On" : "Off")
             Button("S") {
                 if solo { studio.solos.remove(slot) }
                 else { studio.project.performance.pads[i].muted = false; studio.solos.insert(slot) }
             }.mono(14).frame(width: 38, height: 40).foregroundStyle(solo ? Color.black : .primary)
                 .background(solo ? Color.jade : .primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                .accessibilityLabel("Solo \(name)").accessibilityValue(solo ? "Ein" : "Aus")
+                .accessibilityLabel("Solo \(name)").accessibilityValue(solo ? "On" : "Off")
         }.padding(10).background(Color.panel, in: RoundedRectangle(cornerRadius: 14))
     }
 }
@@ -809,13 +809,13 @@ struct Assign: View {
         NavigationStack {
             List {
                 if studio.take(for: index) != nil {
-                    Button("Pad leeren", role: .destructive) { studio.assign(nil, to: index); studio.assignPad = nil }
+                    Button("Clear pad", role: .destructive) { studio.assign(nil, to: index); studio.assignPad = nil }
                 }
                 if studio.project.takes.isEmpty {
-                    Button("Vier Drum-Pads laden") { studio.starter(); studio.assignPad = nil }
+                    Button("Load four drum pads") { studio.starter(); studio.assignPad = nil }
                 }
-                Button("Neue Aufnahme") { studio.assignPad = nil; studio.page = .record }
-                Button("Dateien und Takes öffnen") { studio.assignPad = nil; studio.page = .library }
+                Button("New recording") { studio.assignPad = nil; studio.page = .record }
+                Button("Open files and takes") { studio.assignPad = nil; studio.page = .library }
                 ForEach(studio.project.takes) { take in
                     Button { studio.assign(take, to: index); studio.assignPad = nil } label: {
                         HStack { Text(take.name); Spacer(); Text(String(format: "%.2f s", take.duration)).mono() }
@@ -828,8 +828,8 @@ struct Assign: View {
                         }
                     }
                 }
-            }.navigationTitle("Pad \(index+1) belegen").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Schließen") { studio.assignPad = nil } }
+            }.navigationTitle("Assign pad \(index+1)").navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("Close") { studio.assignPad = nil } }
         }.presentationDetents([.medium, .large])
     }
 }

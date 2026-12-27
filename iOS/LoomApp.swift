@@ -99,17 +99,17 @@ struct Desk: View {
                     } label: {
                         HStack(spacing: 6) {
                             Circle().fill(bank.firmware == nil ? Color.secondary : Color.jade).frame(width: 7, height: 7)
-                            Text(bank.firmware == nil ? "FM-1 verbinden" : "FM-1").mono(11)
+                            Text(bank.firmware == nil ? "Connect FM-1" : "FM-1").mono(11)
                         }.padding(9).background(.primary.opacity(0.07), in: Capsule())
                     }.foregroundStyle(.primary).accessibilityLabel("FM-1")
                     Menu {
-                        Button("FM-1 & Samplebank") { studio.page = .device }
-                        Picker("Anzeige", selection: $look) {
+                        Button("FM-1 & Sample bank") { studio.page = .device }
+                        Picker("Appearance", selection: $look) {
                             Text("System").tag(0)
-                            Text("Hell").tag(1)
-                            Text("Dunkel").tag(2)
+                            Text("Light").tag(1)
+                            Text("Dark").tag(2)
                         }
-                        Link("Handbuch", destination: URL(string: "https://github.com/charlesvestal/fm1-loom/blob/main/docs/MANUAL.md")!)
+                        Link("Manual", destination: URL(string: "https://github.com/charlesvestal/fm1-loom/blob/main/docs/MANUAL.md")!)
                         Link("Companion · MPL 2.0", destination: URL(string: "https://github.com/Similly/loom-companion")!)
                     } label: { Image(systemName: "ellipsis.circle").font(.title3).frame(width: 34, height: 44) }
                 }.padding(.horizontal, 18).padding(.bottom, 4)
@@ -234,7 +234,7 @@ private struct CaptureIndicator: View {
         } else if studio.page == .live && (studio.recorder.active || session.source == .app) {
             Menu {
                 ForEach([1,2,4,8],id:\.self) { n in
-                    Button(n == 1 ? "Letzten Takt sichern" : "Letzte \(n) Takte sichern") {
+                    Button(n == 1 ? "Save last bar" : "Save last \(n) bars") {
                         session.bars = n
                         session.skip()
                         studio.page = .sampler

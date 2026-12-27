@@ -86,7 +86,7 @@ private final class Tape: @unchecked Sendable {
         starting = true
         defer { starting = false }
         guard await AVAudioApplication.requestRecordPermission() else {
-            failure?("Mikrofon in Einstellungen → Datenschutz & Sicherheit freigeben.")
+            failure?("Allow microphone access in Settings → Privacy & Security.")
             return
         }
         reconfigureTask?.cancel()
@@ -110,7 +110,7 @@ private final class Tape: @unchecked Sendable {
             let next = AVAudioEngine()
             let node = next.inputNode
             let format = node.outputFormat(forBus: 0)
-            guard format.channelCount > 0, format.sampleRate > 0 else { throw StudioError("Kein Audioeingang verfügbar.") }
+            guard format.channelCount > 0, format.sampleRate > 0 else { throw StudioError("No audio input available.") }
             if let current = session.currentRoute.inputs.first {
                 input = current.uid
                 if preferredName == nil { preferredName = current.portName }
@@ -149,7 +149,7 @@ private final class Tape: @unchecked Sendable {
         guard active, !starting else { return }
         if recording {
             stop()
-            failure?("Audio-Route geändert. Die laufende Aufnahme wurde als Take gesichert.")
+            failure?("Audio route changed. Recording saved as a take.")
             return
         }
         scheduleRestart(preferNewRoute: false)
@@ -178,7 +178,7 @@ private final class Tape: @unchecked Sendable {
         if starting || reconfigureTask != nil { return }
         guard engine?.isRunning == true, let tape else {
             stop()
-            failure?("Audioeingang getrennt. Bitte Eingang erneut aktivieren.")
+            failure?("Audio input disconnected. Enable the input again.")
             return
         }
         let (level, history, frames) = tape.stats()
