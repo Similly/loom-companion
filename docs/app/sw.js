@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-const version='loom-studio-v1';
+const version='loom-studio-v2';
 const shell=['./','./index.html','./studio.js','./engine.js','./style.css','./manifest.webmanifest','./icon.png',
  './lib/dsp.js','./lib/fm1.js','./lib/loom_samples.js','./lib/fm1ports.js','./lib/idb.js','./lib/waveform.js','./samples/index.json'];
 const sounds='loom-clips-v1';

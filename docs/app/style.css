@@ -62,9 +62,7 @@ dialog::backdrop{background:#0009}dialog header{min-height:56px}#title{letter-sp
 .item svg{width:65px;height:36px;color:var(--dim)}
 .wavebox{overflow-x:auto;background:var(--panel);border-radius:12px}canvas{display:block;height:148px;width:100%}
 .xy{height:clamp(165px,32dvh,380px);border-radius:18px;display:grid;place-content:center;background:radial-gradient(circle at var(--x,50%) var(--y,50%),#59c9ab 0 7px,#59c9ab40 8px,transparent 44%),repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),#9992 10%),repeating-linear-gradient(transparent 0 calc(10% - 1px),#9992 10%),var(--panel)}
-.fx{min-height:56px}.wheel{width:min(52vw,28dvh);aspect-ratio:1;border-radius:50%;position:relative;background:radial-gradient(circle,#59c9ab 0 18%,var(--panel) 19% 46%,#8886 47%,var(--panel) 48%)}
-.wheel span{position:absolute;transform:translate(-50%,-50%);font-size:12px}
-.chord{min-height:clamp(64px,12dvh,124px);font-size:19px;background:color-mix(in srgb,var(--g) 14%,var(--panel))}
+.fx{min-height:56px}.chord{min-height:clamp(64px,12dvh,124px);font-size:19px;background:color-mix(in srgb,var(--g) 14%,var(--panel))}
 .big{color:var(--g);font-size:32px;line-height:1.2}
 .piano{height:clamp(148px,25dvh,330px);position:relative;touch-action:none}
 .key{position:absolute;top:0;height:100%;background:#fbf4e7;color:#222;display:flex;align-items:flex-end;justify-content:center;padding:5px 0}
@@ -74,16 +72,85 @@ body.full .pad{height:19dvh}
 meter{width:100%;height:13px}
 @media(max-height:740px){.pad{height:9dvh;padding:6px}.row{gap:4px}main>*+*{margin-top:6px}#transport{padding:6px}nav button{font-size:10px}}
 @media(max-width:365px){button,select{font-size:12px;padding:6px}.pad{font-size:12px}#shell{padding-inline:7px}.pad small{font-size:10px}}
-@media(orientation:landscape) and (max-height:540px){#shell{max-width:none;display:grid;grid-template-columns:172px 1fr;grid-template-rows:auto auto 1fr}#shell>header{flex-wrap:wrap}#shell>main{grid-column:2;grid-row:1/4}#transport{align-self:start}nav{grid-template-columns:repeat(3,1fr);align-content:start}.pad{height:18dvh}body.full #main{grid-column:1/3}.wheel{width:40dvh}.piano{height:34dvh}dialog{height:99dvh}}
 
 .bank [data-do=samples]{flex:1.55}.bank [data-do=move]{flex:.7}
 [data-do=instruments]{flex:1.65!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 [data-set=layout]{max-width:37%;padding-inline:6px}
 #choice{max-width:56%}
 .full .pads .pad{height:clamp(54px,calc((100dvh - 230px)/4),178px)}
+.pitchBar{flex-wrap:wrap}
+.pitchBar [data-set=sel]{flex:1 0 100%}
+.pitchBar [data-set=key]{max-width:62px}
+.keybed .piano+.piano,.degrees{margin-top:8px}
+.wheel{
+ width:min(52vw,28dvh);aspect-ratio:1;border-radius:50%;position:relative;flex:none;
+ background:repeating-conic-gradient(from 22.5deg,#8883 0 1deg,transparent 1deg 45deg),var(--panel);
+ box-shadow:inset 0 0 0 1px #8883;isolation:isolate
+}
+.wheel::before,.wheel::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none}
+.wheel.modified::before{background:conic-gradient(from var(--angle),#59c9ab55 45deg,transparent 45deg)}
+.wheel::after{inset:18%;background:radial-gradient(circle,var(--in),var(--bg));border:1px solid #8886}
+.wheel span,.stick{position:absolute;transform:translate(-50%,-50%);pointer-events:none;z-index:1}
+.wheel span{font-size:clamp(10px,1.55dvh,14px);font-weight:600}
+.wheel .selected{color:var(--g);font-weight:850}
+.stick{
+ left:var(--left,50%);top:var(--top,50%);width:21%;aspect-ratio:1;border-radius:50%;
+ background:radial-gradient(circle at 42% 32%,#acf3dd,#59c9ab 50%,#298771);
+ box-shadow:0 3px 8px #0007,inset 0 1px 2px #fff8;
+ transition:left .18s ease-out,top .18s ease-out,box-shadow .12s
+}
+.dragging .stick{transition:none;box-shadow:0 0 0 4px #59c9ab44,0 0 18px #59c9ab80}
+@media(prefers-reduced-motion:reduce){.stick{transition:none}}
 @media(orientation:landscape) and (max-height:540px){
- main:has(.piano){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}
- main:has(.piano)>:not(.piano){grid-column:span 2}
- .piano{height:42dvh}
- .full .pads .pad{height:17dvh}
+ #shell{max-width:none;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:6px 12px}
+ #shell>main,nav{grid-column:1/-1}
+ #shell>main{grid-row:2}
+ body.full #shell>main{grid-row:1/-1}
+ #shell>header strong{font-size:14px}
+ #transport{flex-wrap:nowrap;padding:3px 6px;gap:5px}
+ #transport button{min-height:34px;padding:4px 8px;font-size:12px}
+ #transport .round{height:34px;width:34px}
+ #transport .dots{width:auto;flex:1;order:-1}
+ nav button{display:flex;justify-content:center;gap:7px;min-height:32px;font-size:12px}
+ nav svg{width:18px;height:18px}
+ dialog{height:99dvh}
+ .pads{--cols:8;gap:5px}
+ .pads:has(.pad:nth-child(16)) .pad:nth-child(-n+4){order:1}
+ .pads:has(.pad:nth-child(16)) .pad:nth-child(n+9):nth-child(-n+12){order:3}
+ .pads:has(.pad:nth-child(16)) .pad:nth-child(n+13){order:2}
+ .full .pads .pad,.pad{height:max(56px,calc((100dvh - 255px)/2));padding:5px;font-size:13px}
+ .full .pads .pad{height:calc((100dvh - 180px)/2)}
+ .pad small{font-size:10px;overflow:hidden;white-space:nowrap;max-width:100%}
+ .melodic{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.84fr);grid-template-rows:auto auto minmax(144px,1fr);gap:6px 10px;padding:0}
+ .melodic>*{margin:0;min-width:0}
+ .melodic .playBar{grid-column:1/-1;grid-row:1}
+ .melodic #harmony,.melodic>.playBar+button,.melodic>p{grid-area:1/2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .melodic:has(#harmony,.playBar+button,p) .playBar{grid-column:1}
+ .pitchBar{grid-area:2/1/3/-1;flex-wrap:nowrap;justify-content:flex-start;gap:7px}
+ .pitchBar [data-set=sel]{flex:1.6}
+ .pitchBar [data-do^="oct"]{min-width:40px}
+ .pitchBar [data-do=panic]{margin-left:auto}
+ .melodic:has(.keybed) .pitchBar{padding-right:154px}
+ .melodic>.field{grid-area:2/2;justify-self:end;width:145px;font-size:12px}
+ .keybed,.chordDeck{grid-area:3/1/4/-1;display:grid;min-height:0}
+ .keybed{grid-template-columns:repeat(2,minmax(0,1fr));direction:rtl}
+ .keybed .piano{height:100%;margin:0!important;direction:ltr}
+ .key{border-radius:6px 6px 10px 10px;padding-bottom:12px}
+ .key.black{height:59%;font-size:11px;box-shadow:0 5px 5px #0005}
+ .chordDeck{grid-template-columns:35% minmax(0,1fr);gap:12px}
+ .voicing{display:grid;place-content:center;min-height:0}
+ .wheel{width:min(35cqw,100cqh)}
+ .chordDeck{container-type:size}
+ .wheel span{font-size:clamp(10px,3.3dvh,14px)}
+ .melodic .playBar [data-set=layout]{min-width:110px}
+ .melodic .playBar [data-do=instruments]{flex:1!important}
+ .melodic:has(#harmony,.playBar+button,p){grid-template-columns:minmax(0,1.52fr) minmax(0,1fr)}
+ body.full>#notice{inset:max(6px,env(safe-area-inset-top)) 12px auto;width:fit-content;padding:9px 14px;font-size:13px}
+ .readout{grid-area:2/2;justify-self:end;align-self:center;display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:clamp(170px,32vw,290px);gap:0 6px;align-items:center;margin-right:4px}
+ .melodic:has(.readout) .pitchBar{padding-right:clamp(170px,32vw,290px)}
+ .readout .big{font-size:24px}
+ .degrees{grid-area:1/2;grid-template-columns:repeat(var(--wide-cols),minmax(0,1fr));grid-auto-rows:1fr;margin:0}
+ .degrees button{min-height:0;padding:2px;font-size:clamp(16px,5.4dvh,28px);border-radius:15px}
+ .degrees .chord small{margin-bottom:3px}
+ .melodic .hint{display:none}
 }

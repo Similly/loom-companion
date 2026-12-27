@@ -251,8 +251,8 @@ function note(ch,n,v){
   const count=notes.get(id)-1;if(count>0)notes.set(id,count);else{notes.delete(id);send([127+ch,n,0])}}
 }
 function release(){
- for(const h of held.values())h.end?.(true);held.clear();
- endChord();keys.clear();for(const id of notes.keys())send([127+Math.floor(id/128),id%128,0]);notes.clear();
+ endChord();for(const h of held.values())h.end?.(true);held.clear();
+ keys.clear();for(const id of notes.keys())send([127+Math.floor(id/128),id%128,0]);notes.clear();
  for(const id of inputs.values())up(id);inputs.clear();if(condKeys.length)sendCond([]);
  for(const el of $$('.held'))el.classList.remove('held');
  post('fx',{})
@@ -365,7 +365,7 @@ function bassTrack(){
 const harmony=()=>s.target&&cond?cond:s;
 const root=()=>12*(s.octave+1)+harmony().key;
 const degree=k=>{const a=tones[harmony().scale];return root()+a[k%a.length]+12*Math.floor(k/a.length)};
-let lastVoicing=[],color='Basic';
+let lastVoicing=[],color='Basic',modifier='Basic',wheelPointer=null;
 const wheel=['Basic','7','9','Major','Minor','sus2','sus4','dim','aug'];
 function voice(k,mode){
  const r=degree(k),third=degree(k+2)-r,fifth=degree(k+4)-r;
@@ -388,7 +388,7 @@ function endChord(){
  for(const off of chord.off)off();if(condKeys.length)sendCond([]);
  chord=null;$$('[data-chord]').forEach(el=>el.classList.remove('held'))
 }
-function playChord(k,mode='Basic'){
+function playChord(k,mode=modifier){
  endChord();color=mode;const {r,ns,label}=voice(k,mode);lastVoicing=ns;
  const c=chord={k,off:[],timers:[]};
  if($('#chordName'))$('#chordName').textContent=label;
@@ -454,10 +454,18 @@ function sampler(){
  ${banks()}${pads(false)}
  <div class="hint">${moving?from==null?'Tap a source pad':label(from)+' → Choose a destination':'Hold an empty pad to record · Tap to assign'}</div>${actions()}`
 }
+const landscape=matchMedia('(orientation:landscape) and (max-height:540px)');
+let showStudio=false;
+const widePlay=()=>landscape.matches&&tab===0&&layout()!=='Pads';
+const focused=()=>widePlay()?!showStudio:full;
+landscape.addEventListener('change',()=>{
+ showStudio=false;
+ if(tab===0){release();main.scrollTop=0;render()}
+});
 function play(){
  const t=track(),layoutName=layout(),title=!s.target?'iPhone · Samples':direct()?'FM-1 · COND':t?'T'+t.id+' · '+engines[t.engine]:'FM-1 · '+(s.target===16?'Active':'T'+s.target);
- let html=`<div class="row">${btn('instruments',title+' ⌄','orange grow')}${choose('layout',[['Auto','Auto · '+layoutName],'Pads','Chords','Keys'],s.layout)}
- ${btn('options','☷','orange','aria-label="Play options"')}${btn('full',full?'↙':'⛶','','aria-label="Full screen"')}</div>`;
+ let html=`<div class="row playBar">${btn('instruments',title+' ⌄','orange grow')}${choose('layout',[['Auto','Auto · '+layoutName],'Pads','Chords','Keys'],s.layout)}
+ ${btn('options','☷','orange','aria-label="Play options"')}${btn('full',focused()?(widePlay()?'Studio':'↙'):'⛶','',focused()?'aria-label="Show studio"':'aria-label="Full screen"')}</div>`;
  if(s.target&&!hw.link)html+=btn('connect','Connect FM-1','primary');
  if(s.target&&cond)html+=btn('cond',esc(condText()),'mint','id="harmony"');
  if(t?.engine===9)html+='<p>MIDI track · Choose a synth to hear the FM-1.</p>';
@@ -468,10 +476,12 @@ function play(){
   if(t?.engine===7&&t.count>16)html+=`<div class="row">${list(Math.ceil(t.count/16),j=>btn('slicePage:'+j,(j*16+1)+'–'+Math.min(j*16+16,t.count),j===slicePage?'on':''))}</div>`;
   if(s.target)html+=`<div class="row">${btn('oct:-1','− Oct')}<small>${t?.engine===8?'Hold for repeat':L.noteName(s.base)+' – '+L.noteName(s.base+15)}</small>${btn('oct:1','+ Oct')}</div>`
  }else{
+  html+='<div class="row pitchBar">';
   if(layered())html+=choose('sel',s.pads.slice(s.bank*16,s.bank*16+16).map((p,i)=>[i,label(s.bank*16+i)+' '+(take(s.bank*16+i)?.name||'Empty')]),s.sel,'Play sample');
-  html+=`<div class="row">${s.target&&cond?'<b>'+names[cond.key]+' '+scales[cond.scale]+'</b>':choose('key',nums(0,11,n=>names[n]),s.key)+choose('scale',nums(0,9,n=>scales[n]),s.scale)}
+  html+=`${s.target&&cond?'<b>'+names[cond.key]+' '+scales[cond.scale]+'</b>':choose('key',nums(0,11,n=>names[n]),s.key)+choose('scale',nums(0,9,n=>scales[n]),s.scale)}
  ${btn('oct:-1','−')}<small>Oct ${s.octave}</small>${btn('oct:1','+')}${btn('panic','■','orange','aria-label="Stop notes"')}</div>`;
   if(layoutName==='Keys'){
+   html+='<div class="keybed">';
    for(let row=1;row>=0;row--){
     let notes=nums(0,11).map(([k])=>12*(s.octave+1+row)+k+harmony().key).filter(n=>n<128&&(!s.locked||tones[harmony().scale].includes((n-harmony().key)%12)));
     const white=n=>s.locked||![1,3,6,8,10].includes(n%12),w=100/notes.filter(white).length;
@@ -482,15 +492,15 @@ function play(){
      return `<button class="key ${black?'black':''}" data-key="${n}" style="left:${left}%;width:calc(${width}% - 2px)">${L.noteName(n)}</button>`
     }).join('')}</div>`
    }
-   html+=check('locked','Scale notes only',s.locked);
+   html+='</div>'+check('locked','Scale notes only',s.locked);
   }else{
    const v=voice(0,'Basic'),cnt=tones[harmony().scale].length;
-   html+=`<div class="row"><div class="wheel">${list(8,j=>`<span style="left:${50+41*Math.sin(j*Math.PI/4)}%;top:${50-41*Math.cos(j*Math.PI/4)}%">${wheel[j+1]}</span>`)}<span style="left:50%;top:50%;color:#111">✥</span></div>
-   <div class="grow"><b class="big" id="chordName">${v.label}</b><small id="chordNotes">${v.ns.map(L.noteName).join(' ')}</small><small>${bassTrack()?'Bass T'+s.bass:s.bass?'Bass paused':''}</small></div></div>
-   <div class="grid">${list(cnt,i=>`<button class="chord" data-chord="${i}"><small>${['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][i]}</small>${voice(i,'Basic').label}</button>`)}${btn('hold','Hold',hold?'on':'')}</div><div class="hint">Hold a chord and drag the wheel with a second finger.</div>`
+   html+=`<div class="chordDeck"><div class="row voicing"><div class="wheel" aria-label="Chord joystick">${list(8,j=>`<span style="left:${50+41*Math.sin(j*Math.PI/4)}%;top:${50-41*Math.cos(j*Math.PI/4)}%">${wheel[j+1]}</span>`)}<i class="stick"></i></div>
+   <div class="grow readout"><b class="big" id="chordName">${v.label}</b><small id="chordNotes">${v.ns.map(L.noteName).join(' ')}</small><small>${bassTrack()?'Bass T'+s.bass:s.bass?'Bass paused':''}</small></div></div>
+   <div class="grid degrees" style="--wide-cols:${Math.ceil((cnt+1)/(cnt>8?3:2))}">${list(cnt,i=>`<button class="chord" data-chord="${i}"><small>${['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][i]}</small>${voice(i,'Basic').label}</button>`)}${btn('hold','Hold',hold?'on':'')}</div></div><div class="hint">Hold a chord and drag the wheel with a second finger.</div>`
   }
  }
- if(layered())html+=`<div class="row">${btn('assign',label(slot())+' · '+padName(slot())+' ⌄','grow ell','id="choice"')}${btn('edit','Chop','orange')}${s.target?btn('samples','Samples','orange'):''}${btn('tab:2','Steps','orange')}</div>`;
+ if(layered()&&(layoutName==='Pads'||!landscape.matches))html+=`<div class="row">${btn('assign',label(slot())+' · '+padName(slot())+' ⌄','grow ell','id="choice"')}${btn('edit','Chop','orange')}${s.target?btn('samples','Samples','orange'):''}${btn('tab:2','Steps','orange')}</div>`;
  return html
 }
 function remember(){undo.push([slot(),s.pattern,structuredClone(pad().steps[s.pattern])]);if(undo.length>32)undo.shift()}
@@ -557,11 +567,14 @@ function perform(){
 }
 function render(){
  document.documentElement.classList.toggle('light',s.theme==='Light'||s.theme==='System'&&matchMedia('(prefers-color-scheme:light)').matches);
- document.body.classList.toggle('full',full&&tab===0);
+ document.body.classList.toggle('full',focused()&&tab===0);
  $('nav').innerHTML=tabs.map((name,i)=>btn('tab:'+i,`<svg viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${name}`,tab===i?'active':'')).join('');
- transport();main.innerHTML=[play,sampler,seq,perform,mix][tab]();recordStatus()
+ main.classList.toggle('melodic',tab===0&&layout()!=='Pads');
+ transport();main.innerHTML=[play,sampler,seq,perform,mix][tab]();
+ if(widePlay()&&$('.readout'))main.append($('.readout'));
+ recordStatus()
 }
-function go(k){release();tab=k;full=false;moving=false;from=null;bar=Math.min(bar,s.length/16-1);main.scrollTop=0;render()}
+function go(k){release();tab=k;full=false;showStudio=false;moving=false;from=null;bar=Math.min(bar,s.length/16-1);main.scrollTop=0;render()}
 function select(i){
  s.sel=i%16;
  $$('.pad').forEach(el=>el.classList.toggle('selected',+el.dataset.pad===i));
@@ -848,11 +861,27 @@ function more(){
 }
 
 // Momentary controls retain their original notes through layout and channel changes.
+function joystick(el,dx=0,dy=0,dragging=false){
+ const distance=Math.hypot(dx,dy),scale=Math.min(1,.24/(distance||1));
+ const sector=distance<.15?0:1+((Math.round(Math.atan2(dx,-dy)*4/Math.PI)+8)%8);
+ el.classList.toggle('dragging',dragging);
+ el.classList.toggle('modified',!!sector);
+ el.style.setProperty('--angle',((sector-1)*45-22.5)+'deg');
+ el.style.setProperty('--left',(50+100*dx*scale)+'%');
+ el.style.setProperty('--top',(50+100*dy*scale)+'%');
+ el.querySelectorAll('span').forEach((label,i)=>label.classList.toggle('selected',sector===i+1));
+ modifier=wheel[sector];
+ if(chord&&color!==modifier)playChord(chord.k,modifier);
+ else if(!chord&&$('#chordName')){
+  const v=voice(0,modifier);
+  $('#chordName').textContent=v.label;
+  $('#chordNotes').textContent=v.ns.map(L.noteName).join(' ')
+ }
+}
 function xy(el,e,index){
  const r=el.getBoundingClientRect(),x=clamp((e.clientX-r.left)/r.width,0,1),y=1-clamp((e.clientY-r.top)/r.height,0,1);
  if(el.classList.contains('wheel')){
-  const sector=Math.hypot(x-.5,y-.5)<.15?0:1+((Math.round(Math.atan2(x-.5,y-.5)*4/Math.PI)+8)%8);
-  if(chord&&color!==wheel[sector])playChord(chord.k,wheel[sector]);return
+  joystick(el,x-.5,.5-y,true);return
  }
  const box=$('.xy');if(!box)return;
  box.style.setProperty('--x',100*x+'%');box.style.setProperty('--y',100*(1-y)+'%');
@@ -867,7 +896,10 @@ function pointer(e){
  const el=e.target.closest('[data-pad],[data-step],[data-key],[data-chord],[data-fx],.wheel,.xy');
  if(!el||busy||sheet.open||e.button>0)return;
  e.preventDefault();
- const id=e.pointerId,d=el.dataset,h={};held.set(id,h);
+ if(notice.textContent.startsWith('Connected ·'))notice.textContent='';
+ const id=e.pointerId,d=el.dataset,h={};
+ if(el.classList.contains('wheel')&&wheelPointer!==null)return;
+ held.set(id,h);
  el.setPointerCapture?.(id);
  const ready=audio();
  const when=fn=>{if(node&&ctx.state==='running')fn();else ready.then(safe(()=>{if(held.get(id)===h)fn()})).catch(e=>tell(e.message))};
@@ -913,8 +945,13 @@ function pointer(e){
   when(()=>{post('fx',{name:effects[fx],x:.5,y:.8});$('#fxName').textContent=effects[fx]});
   h.end=()=>{el.classList.remove('held');post('fx',{})};return
  }
- h.move=ev=>xy(el,ev,fx);when(()=>h.move(e));
- h.end=()=>{if(el.classList.contains('xy'))post('fx',{});else if(chord&&color!=='Basic')playChord(chord.k)}
+ h.move=ev=>xy(el,ev,fx);
+ if(el.classList.contains('wheel')){
+  wheelPointer=id;h.move(e);
+  h.end=()=>{wheelPointer=null;joystick(el)};
+ }else{
+  when(()=>h.move(e));h.end=()=>post('fx',{})
+ }
 }
 document.addEventListener('pointerdown',pointer);
 document.addEventListener('pointermove',e=>held.get(e.pointerId)?.move?.(e));
@@ -980,7 +1017,9 @@ document.addEventListener('click',safe(async e=>{
    break;
   case 'gate':gate=gate?0:running?2:1;post('gate',{value:gate});transport();break;
   case 'panic':release();post('panic');stopPreview();tell('Notes released');break;
-  case 'full':full=!full;render();break;
+  case 'full':
+   release();if(widePlay())showStudio=!showStudio;else full=!full;
+   main.scrollTop=0;render();break;
   case 'instruments':release();instruments();break;
   case 'options':options();break;
   case 'target':release();s.target=i;s.layout='Auto';slicePage=0;moving=false;close();change();break;
