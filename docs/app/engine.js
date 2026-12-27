@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: MPL-2.0
+// Render, tempo, effects and capture share one sample clock. No UI timers drive the sequencer.
+const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+export class Engine {
+ constructor(rate,send){
+  this.rate=rate; this.send=send; this.voices=[]; this.samples=new Map();
+  this.pos=0; this.delay=0; this.bpm=120; this.gate=1; this.seq=false;
+  this.frame=0; this.bars=[]; this.source='App mix'; this.channel=0;
+  this.ring=new Float32Array(rate*121);
+  this.hist=[new Float32Array(rate*4),new Float32Array(rate*4)];
+  this.lp=[0,0];this.verb=[0,0];this.fx={};this.peak=0;this.nextMeter=0;
+ }
+ msg(m){
+  switch(m.op){
+   case 'state':
+    this.s=m.s;
+    if(!this.external)this.bpm=this.s.tempo;
+    break;
+   case 'sample':this.samples.set(m.id,m.x);break;
+   case 'drop':this.samples.delete(m.id);break;
+   case 'hit':this.hit(m);break;
+   case 'up':for(const v of this.voices)if(v.id===m.id&&(v.gate||v.key!=null))v.release=0;break;
+   case 'panic':this.voices=[];this.fx={};break;
+   case 'kill':this.voices=this.voices.filter(v=>v.i!==m.i);break;
+   case 'play':this.stop();this.seq=true;this.external=false;this.bpm=this.s.tempo;break;
+   case 'stop':this.stop();break;
+   case 'step':this.external=true;this.seq=true;this.bpm=m.bpm||this.bpm;this.pos=m.pos;this.step();break;
+   case 'gate':this.gate=m.value;if(!this.gate)this.voices=this.voices.filter(v=>!v.seq);break;
+   case 'fx':this.fx=m;this.fxAt=this.frame;break;
+   case 'source':this.source=m.source;this.channel=m.channel;this.reset=this.frame;this.bars=[];this.rec=null;break;
+   case 'record':this.rec={...m,at:m.bars?null:this.frame};break;
+   case 'finish':if(this.rec?.at!=null)this.capture(this.rec.at,this.rec);this.rec=null;break;
+   case 'cancel':this.rec=null;break;
+   case 'skip':{
+    const at=m.seconds?this.frame-Math.round(m.seconds*this.rate):this.bars.at(-1-m.bars);
+    this.capture(at,m,m.seconds?this.frame:this.bars.at(-1)); break;
+   }
+  }
+ }
+ stop(){
+  this.voices=this.voices.filter(v=>!v.seq);this.pos=0;this.delay=0;this.seq=false;
+  this.external=false;this.bars=[];
+  if(this.rec?.bars){this.rec=null;this.send({error:'Freeze canceled · Transport stopped'})}
+  this.send({pos:-1});
+ }
+ capture(at,m,end=this.frame){
+  if(at==null||at<(this.reset||0)||end<=at||end-at>this.rate*120){this.send({error:'Wait for enough complete audio before capturing.'});return}
+  const x=new Float32Array(end-at), n=this.ring.length, k=at%n;
+  x.set(this.ring.subarray(k,Math.min(n,k+x.length)));
+  if(x.length>n-k)x.set(this.ring.subarray(0,x.length-n+k),n-k);
+  this.send({x,slot:m.slot,bars:m.bars||0,name:m.name},[x.buffer]);
+ }
+ step(){
+  const s=this.s,pos=this.pos++%s.length,bar=pos%16===0;
+  if(bar){
+   this.bars.push(this.frame);if(this.bars.length>9)this.bars.shift();
+   if(this.gate===2)this.gate=1;
+   if(this.rec?.bars){
+    if(this.rec.at==null)this.rec.at=this.frame;
+    else if(!--this.rec.left){this.capture(this.rec.at,this.rec);this.rec=null}
+   }
+  }
+  if(this.gate===1)for(let i=0;i<64;i++){
+   const p=s.pads[i],lock=p.steps[s.pattern][pos];
+   if(lock||bar&&p.auto&&!this.voices.some(v=>v.i===i&&v.seq))this.hit({i,seq:true,lock:lock||{}});
+   else if(p.mode==='Gate')for(const v of this.voices)if(v.i===i&&v.seq)v.release=0;
+  }
+  this.send({pos,gate:this.gate,left:this.rec?.left});
+ }
+ hit({i,id,seq=false,velocity=1,key=null,lock={}}){
+  const p=this.s.pads[i],x=this.samples.get(p.take);if(!x||!p.n)return;
+  const looping=p.mode==='Loop',toggle=looping&&!seq&&key==null&&this.voices.some(v=>v.i===i&&!v.seq&&v.key==null);
+  this.voices=this.voices.filter(v=>!(p.choke&&p.choke===v.choke)&&!(v.i===i&&v.key===key&&(key==null||v.id===id)));
+  if(toggle)return;
+  if(this.voices.length>=40)this.voices.shift();
+  this.voices.push({i,id,seq,x,key,choke:p.choke,looping,gate:p.mode==='Gate',a:p.a,n:p.n,
+   velocity:velocity*(lock.velocity??127)/127,pitch:lock.pitch||0,cutoff:lock.cutoff,
+   t:0,age:0,release:-1,z:0,z2:0,prev:0,grains:[0,0]});
+ }
+ // Two overlapping Hann grains separate loop duration from pitch.
+ read(v,p,t){
+  const n=v.n;if(v.looping)t=((t%n)+n)%n;
+  if(t<0||t>=n)return 0;
+  if(p.reverse)t=n-1-t;
+  const j=Math.floor(t),u=t-j,a=v.x[v.a+j]||0;
+  return a+u*((v.x[v.a+Math.min(n-1,j+1)]||0)-a)
+ }
+ mix(out,start,len){
+  const s=this.s,R=this.rate;
+  for(let k=this.voices.length-1;k>=0;k--){
+   const v=this.voices[k],p=s.pads[v.i],base=p.rate/R;
+   const shift=v.key==null?(p.follow?s.shift[v.i]:0):v.key-p.root;
+   const pitch=base*2**((shift+p.pitch+v.pitch+p.fine/100)/12),speed=p.sync?base*this.bpm/p.bpm:pitch;
+   const gain=(p.mute||s.solos.length&&!s.solos.includes(v.i)?0:p.level)*v.velocity;
+   const l=gain*Math.sqrt(1-p.pan),r=gain*Math.sqrt(1+p.pan);
+   const cut=1-Math.exp(-6.28*Math.min(.44,30*620**(v.cutoff??p.cutoff)/R));
+   const grain=Math.round(R*.025),stretch=Math.abs(speed-pitch)>.0001;
+   for(let j=start;j<start+len;j++){
+    if((!v.looping&&v.t>=v.n)||v.release>=Math.max(1,p.release*R)){this.voices.splice(k,1);break}
+    let y;
+    if(stretch){
+     const phase=v.age%grain,blend=.5-.5*Math.cos(Math.PI*phase/grain);
+     const a=phase*(pitch-speed),b=(phase+grain)*(pitch-speed);
+     y=this.read(v,p,v.t+a)*blend+this.read(v,p,v.t+b)*(1-blend);
+    }else y=this.read(v,p,v.t);
+    v.t+=speed;if(v.looping&&v.t>=v.n)v.t%=v.n;
+    if(p.filter!=='Off'){
+     v.z+=cut*(y-p.resonance*.8*v.z2-v.z);
+     v.z2+=cut*(v.z-v.z2);y=p.filter==='Lowpass'?v.z2:y-v.z2;
+    }
+    if(p.drive||p.saturation)y=Math.tanh(y*(1+7*p.drive+3*p.saturation));
+    if(p.crush){const steps=2**(14-12*p.crush);y=Math.round(y*steps)/steps}
+    let env=Math.min(1,(v.age+1)/Math.max(1,p.attack*R));
+    if(p.decay)env*=Math.exp(-Math.max(0,v.age/R-p.attack)*4/p.decay);
+    if(v.release>=0)env*=1-v.release++/Math.max(1,p.release*R);
+    v.age++;out[0][j]+=y*l*env;out[1][j]+=y*r*env;
+   }
+  }
+ }
+ effect(v,c){
+  const {name,x,y}=this.fx,H=this.hist[c],n=H.length,f=this.frame,d=f-this.fxAt,R=this.rate;
+  H[f%n]=v;if(!name)return v;
+  const read=delay=>H[(f-Math.round(clamp(delay,1,n-1))+n)%n];
+  let z=v;
+  switch(name){
+   case 'Filter':this.lp[c]+=(.002+.95*x**3)*(v-this.lp[c]);z=this.lp[c];break;
+   case 'Tape Stop':{const t=R*(.1+1.6*x);z=d<t?read(d*d/(2*t))*(1-d/t):0;break}
+   case 'Stutter':case 'Beat Repeat':{
+    const period=Math.round(R*60/this.bpm*(name==='Stutter'?.25:1)/2**Math.floor(x*4));
+    z=read(period);H[f%n]=z;break;
+   }
+   case 'Vinyl':z=read(64+Math.sin(d/R*28)*x*60)+(Math.random()-.5)*x*.035;break;
+   case 'Lo-Fi':{const q=2**(12-10*x);z=Math.round(v*q)/q;break}
+   case 'Delay':z=read(R*60/this.bpm*(.25+Math.round(x*3)/4));H[f%n]=v+.48*z;break;
+   case 'Reverb':z=(read(R*(.043+c*.002))+read(R*.073)+read(R*.107))/3;H[f%n]=v+z*(.6+.38*x);break;
+   case 'Pitch Dive':z=read(d*(.1+.75*x)%R);break;
+   case 'Reverse':z=read(2*(d%Math.round(R*(.04+.9*x))));break;
+  }
+  return v*(1-y)+z*y;
+ }
+ process(inputs,out){
+  if(!this.s)return;
+  const size=out[0].length;
+  for(let j=0;j<size;){
+   const internal=this.seq&&!this.external;
+   if(internal&&this.delay<=0){this.step();this.delay+=this.rate*15/this.bpm}
+   const len=internal?Math.min(size-j,Math.ceil(this.delay)):size-j;
+   this.mix(out,j,len);
+   for(let i=j;i<j+len;i++,this.frame++){
+    const l=out[0][i]=clamp(this.effect(out[0][i]*this.s.master,0),-1,1);
+    const r=out[1][i]=clamp(this.effect(out[1][i]*this.s.master,1),-1,1);
+    const ext=this.channel?(inputs[this.channel-1]?.[i]||0):((inputs[0]?.[i]||0)+(inputs[1]?.[i]??inputs[0]?.[i]??0))/2;
+    const value=(this.source==='Input'?0:(l+r)/2)+(this.source==='App mix'?0:ext);
+    this.ring[this.frame%this.ring.length]=value;this.peak=Math.max(this.peak,Math.abs(value));
+   }
+   if(internal)this.delay-=len;j+=len;
+  }
+  if(this.rec?.at!=null&&this.frame-this.rec.at>=this.rate*119)this.msg({op:'finish'});
+  if(this.frame>=this.nextMeter){
+   this.send({peak:this.peak,time:this.rec?.at!=null?(this.frame-this.rec.at)/this.rate:null});
+   this.peak=0;this.nextMeter=this.frame+this.rate/15;
+  }
+ }
+}
+if(typeof registerProcessor==='function'){
+ registerProcessor('loom-deck',class extends AudioWorkletProcessor{
+  constructor(){super();this.deck=new Engine(sampleRate,(m,t)=>this.port.postMessage(m,t||[]));this.port.onmessage=e=>this.deck.msg(e.data)}
+  process(inputs,outputs){this.deck.process(inputs[0],outputs[0]);return true}
+ })
+}

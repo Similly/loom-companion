@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MPL-2.0
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const fs=require('fs'),assert=require('assert/strict'),http=require('http');
+const travel=process.argv.includes('travel');
+const live=process.argv.includes('live');
+const server=http.createServer((req,res)=>{
+ let file=req.url.split('?')[0];if(file.endsWith('/'))file+='index.html';
+ if(!file.startsWith('/app/')||file.includes('..'))return res.writeHead(404).end();
+ const data=fs.readFileSync('docs'+file);
+ res.writeHead(200,{'Content-Type':({js:'application/javascript',css:'text/css',json:'application/json',html:'text/html',wav:'audio/wav',png:'image/png',webmanifest:'application/manifest+json'})[file.split('.').pop()]});res.end(data)
+});
+(async()=>{
+ if(!live)await new Promise(r=>server.listen(8921,'127.0.0.1',r));
+ const b=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--no-proxy-server','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+ const p=await b.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+ p.setDefaultTimeout(live?30000:8000);p.setDefaultNavigationTimeout(90000);
+ let errors=[];
+ p.on('pageerror',e=>{errors.push(e.message);console.log('JS error',e.message)});
+ p.on('console',m=>{if(m.type()==='error')console.log('error',m.text().slice(0,200))});
+ p.on('dialog',d=>d.accept());
+ const click=a=>p.locator('[data-do="'+a+'"]').first().click(),shot=n=>process.env.SCREENSHOTS&&p.screenshot({path:'DerivedData/web-'+n+'.png'});
+ const wait=ms=>p.waitForTimeout(ms);
+ const fn=fs.readFileSync('web/tests/fake-fm1.mjs','utf8').replace(/import .*;/,'').replaceAll('export ','');
+ try{
+ await p.goto((live?'https://similly.github.io/loom-companion/app/':'http://127.0.0.1:8921/app/')+(travel?'travel.html':''));
+ await p.locator('[data-pad="0"].loaded').waitFor();
+ await p.evaluate(async code=>{
+  const {L}=await import('./lib/fm1.js');window.fake=Function('L',code+';return makeAccess()')(L);
+  const a=fake.access;Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>a});
+  window.input=a.inputs.get('i3');window.sent=[];const o=a.outputs.get('o3'),send=o.send.bind(o);o.send=d=>{window.sent.push(d);if(d[1]!==80&&d[0]===240)send(d)};
+ },fn);
+ if(travel)await p.context().setOffline(true);await shot('play');await p.locator('[data-pad="0"]').tap();await click('tab:2');
+ for(const k of [0,4,8,12])await p.locator('.step[data-step="'+k+'"]').last().tap();
+ await click('play');await wait(320);
+ console.log('seq',await p.locator('.step.on').count(),await p.locator('.lit').count());
+ await shot('seq');await click('tab:3');await click('resample');await wait(1250);await click('resample');await wait(350);await click('play');
+ await click('tab:1');await shot('sampler');
+ console.log('record',await p.locator('[data-pad="4"]').textContent());
+ await click('samples');await click('sample:817609-1');await p.locator('[data-do="use:chop"]').waitFor();await shot('library');await click('use:chop');
+ await click('even:8');await click('audition');await wait(150);await shot('edit');await click('distribute');await p.locator('[data-pad="7"].loaded').waitFor();
+ assert.equal(await p.locator('.pad.loaded').count(),8);
+ await click('more');
+ const [file]=await Promise.all([p.waitForEvent('download'),click('exportSession')]);
+ const [chooser]=await Promise.all([p.waitForEvent('filechooser'),click('restoreSession')]);
+ await chooser.setFiles(await file.path());await p.locator('dialog').waitFor({state:'hidden'});
+ assert.equal(await p.locator('.pad.loaded').count(),8);console.log('session roundtrip OK');
+ await click('tab:0');await click('connect');await p.locator('#link.connected').waitFor();
+ await p.evaluate(()=>{input.deliver([240,125,80,68,4,3,1,8,36,11,2,64,0,0,3,1,0,0,4,2,0,0,5,0,0,0,6,3,0,0,7,4,0,0,8,5,0,0,247]);input.deliver([240,125,80,68,6,1,0,0,0,3,1,0,0,1,0,3,4,0,0,0,60,64,67,0,247])});
+ await p.locator('[data-chord="0"]').tap();await shot('cond');
+ assert.deepEqual(await p.evaluate(()=>sent.filter(d=>d[4]===7).map(d=>Array.from(d))),[[240,125,80,68,7,48,52,55,0,247],[240,125,80,68,7,0,0,0,0,247]]);
+ await p.evaluate(()=>{input.deliver([250]);for(let i=0;i<36;i++)input.deliver([248])});await wait(150);console.log('clock',await p.locator('#transport').textContent());
+ await p.evaluate(()=>input.deliver([252]));if(!await p.locator('dialog').isVisible())await click('connect');
+ await click('readBank');await click('bankSelect');await p.locator('[data-do^="stage:"]').last().click();await click('write');await p.locator('[data-do="bankTake:0"]').waitFor();assert.equal(await p.evaluate(()=>fake.fm1.count()),1);
+ await click('close');await click('more');
+ if(!travel)await p.waitForFunction(()=>document.querySelector('#cacheStatus')?.innerText.includes('Offline ready'),null,{timeout:100000});
+ console.log('cache',await p.locator('#cacheStatus').textContent());await click('close');
+ await p.context().setOffline(true);if(!travel)await p.reload();else await click('tab:1');await click('samples');await click('sample:817609-1');await p.locator('[data-do="use:chop"]').waitFor();console.log('offline OK');
+ assert.equal(errors.length,0);
+ }catch(e){console.error(e.message.slice(0,400),await p.locator('body').innerText().then(x=>x.slice(-330)));await shot('error');process.exitCode=1}
+ finally{await b.close();server.close()}
+})()
