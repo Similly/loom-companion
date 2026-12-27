@@ -455,11 +455,32 @@ function sampler(){
  <div class="hint">${moving?from==null?'Tap a source pad':label(from)+' → Choose a destination':'Hold an empty pad to record · Tap to assign'}</div>${actions()}`
 }
 const landscape=matchMedia('(orientation:landscape) and (max-height:540px)');
+// Saved per browser, independently of music sessions and their exports.
+const cameraModes=[['auto','Automatic'],['left','Left'],['right','Right'],['both','Both sides'],['system','System only']];
+let cameraMode='auto';
+function cameraEdges(){
+ const root=document.documentElement;
+ const long=Math.max(screen.width,screen.height),short=Math.min(screen.width,screen.height);
+ const phone=(/iPhone/.test(navigator.userAgent)||navigator.maxTouchPoints>1&&CSS.supports('-webkit-touch-callout','none'))
+  &&short<=540&&long/short>1.95;
+ let side=cameraMode;
+ if(side==='auto'){
+  // Web views can report zero insets even when covering the whole phone.
+  // Don't add another margin if the host already narrowed the viewport.
+  const angle=window.orientation||screen.orientation?.angle;
+  side=!phone||innerWidth<long-28?'system':angle===90?'left':angle===-90||angle===270?'right':'both'
+ }
+ root.dataset.camera=landscape.matches?side:'system'
+}
+window.addEventListener('resize',cameraEdges);
+window.addEventListener('orientationchange',cameraEdges);
+screen.orientation?.addEventListener?.('change',cameraEdges);
+window.addEventListener('pageshow',cameraEdges);
 let showStudio=false;
 const widePlay=()=>landscape.matches&&tab===0&&layout()!=='Pads';
 const focused=()=>widePlay()?!showStudio:full;
 landscape.addEventListener('change',()=>{
- showStudio=false;
+ cameraEdges();showStudio=false;
  if(tab===0){release();main.scrollTop=0;render()}
 });
 function play(){
@@ -850,6 +871,7 @@ let cacheStatus='Checking offline files…';
 function more(){
  open('LOOM-8 Studio',`<div class="row">${btn('hardware','FM-1 & sample bank','primary')}${btn('timing','Timing & MIDI')}</div>
  ${field('Appearance',choose('theme',['Dark','Light','System'],s.theme))}
+ ${field('Landscape camera',choose('camera',cameraModes,cameraMode,'Landscape camera'))}
  <div class="panel stack"><h3>On this device</h3><p id="cacheStatus">${esc(cacheStatus)}</p>${btn('offline','Save for offline use','mint')}
  <p>Open in MIDIWeb Browser on iPhone for USB MIDI. Choose Open Site as App for full screen. Test in airplane mode before traveling.</p>
  ${window.travelSounds?'':'<a href="./travel.html">Open Travel edition · 76 sounds included ↗</a>'}
@@ -966,6 +988,11 @@ function setValue(el,draw){
  const [k,part]=el.dataset.set.split('.'), val=el.type==='checkbox'?el.checked:el.value;
  const num=+val;
  if(el.nextElementSibling?.tagName==='OUTPUT')el.nextElementSibling.textContent=val;
+ if(k==='camera'){
+  cameraMode=val;cameraEdges();
+  try{localStorage.setItem('loom-camera',val)}catch{tell('Camera preference applies until you close the page.')}
+  return
+ }
  if(k==='zoom'){$('canvas').style.width=num*100+'%';return}
  if(k==='edit'){edit[part]=typeof val==='boolean'?val:num;return}
  if(k==='marker'){edit.cuts[+part]=num;wave.setCuts(edit.cuts);return}
@@ -1099,6 +1126,9 @@ async function init(){
  if(navigator.serviceWorker)navigator.serviceWorker.onmessage=e=>cacheMessage(e.data);
  offline().catch(()=>cacheMessage('Offline cache unavailable. Try again online.'));
  takes=(await db.all('takes')).reverse();
+ const pref=localStorage.getItem('loom-camera');
+ if(cameraModes.some(([key])=>key===pref))cameraMode=pref;
+ cameraEdges();
  const stored=localStorage.getItem('loom-v1');
  if(stored)s={...s,...JSON.parse(stored)};
  s.target=0;s.layer=false;s.layout='Auto';

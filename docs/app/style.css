@@ -102,9 +102,26 @@ meter{width:100%;height:13px}
 .dragging .stick{transition:none;box-shadow:0 0 0 4px #59c9ab44,0 0 18px #59c9ab80}
 @media(prefers-reduced-motion:reduce){.stick{transition:none}}
 @media(orientation:landscape) and (max-height:540px){
- #shell{max-width:none;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:6px 12px}
+ /* Keep the transport and tabs wide. Only the middle of the screen
+    needs clearance for a camera, including the floating island. */
+ :root{
+  --edge-l:max(12px,env(safe-area-inset-left,0px));
+  --edge-r:max(12px,env(safe-area-inset-right,0px));
+  --cam-l:var(--edge-l);--cam-r:var(--edge-r)
+ }
+ :root:is([data-camera=left],[data-camera=both]){--cam-l:max(64px,var(--edge-l))}
+ :root:is([data-camera=right],[data-camera=both]){--cam-r:max(64px,var(--edge-r))}
+ :root[data-camera=left]{--cam-r:24px}
+ :root[data-camera=right]{--cam-l:24px}
+ #shell{padding-inline:0;max-width:none;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:6px 12px}
  #shell>main,nav{grid-column:1/-1}
- #shell>main{grid-row:2}
+ #shell>header{margin-left:min(32px,var(--cam-l))}
+ #transport{margin-right:min(32px,var(--cam-r))}
+ nav{padding-inline:min(32px,var(--cam-l)) min(32px,var(--cam-r))}
+ #shell>main{grid-row:2;padding-inline:var(--cam-l) var(--cam-r)}
+ body.full #main>.playBar{margin-inline:min(0px,32px - var(--cam-l)) min(0px,32px - var(--cam-r))}
+ body.full #main.melodic:has(#harmony,.playBar+button,p) .playBar{margin-right:0}
+ body.full #main #harmony{margin-right:min(0px,32px - var(--cam-r))}
  body.full #shell>main{grid-row:1/-1}
  #shell>header strong{font-size:14px}
  #transport{flex-wrap:nowrap;padding:3px 6px;gap:5px}
@@ -113,7 +130,7 @@ meter{width:100%;height:13px}
  #transport .dots{width:auto;flex:1;order:-1}
  nav button{display:flex;justify-content:center;gap:7px;min-height:32px;font-size:12px}
  nav svg{width:18px;height:18px}
- dialog{height:99dvh}
+ dialog{height:99dvh;width:min(640px,calc(100% - var(--cam-l) - var(--cam-r)));inset-inline:var(--cam-l) var(--cam-r)}
  .pads{--cols:8;gap:5px}
  .pads:has(.pad:nth-child(16)) .pad:nth-child(-n+4){order:1}
  .pads:has(.pad:nth-child(16)) .pad:nth-child(n+9):nth-child(-n+12){order:3}

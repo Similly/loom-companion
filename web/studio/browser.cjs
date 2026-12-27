@@ -29,7 +29,31 @@ const server=http.createServer((req,res)=>{
   const a=fake.access;Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>a});
   window.input=a.inputs.get('i3');window.sent=[];const o=a.outputs.get('o3'),send=o.send.bind(o);o.send=d=>{window.sent.push(d);if(d[1]!==80&&d[0]===240)send(d)};
  },fn);
- if(travel)await p.context().setOffline(true);await shot('play');await p.setViewportSize({width:844,height:390});
+ if(travel)await p.context().setOffline(true);await shot('play');
+ // Simulate an iPhone web view that returns zero CSS safe-area insets.
+ await p.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone'}));
+ await p.setViewportSize({width:844,height:390});
+ for(const [angle,side] of [[90,'left'],[-90,'right'],[90,'left']]){
+  await p.evaluate(angle=>{
+   Object.defineProperty(window,'orientation',{configurable:true,value:angle});
+   window.dispatchEvent(new Event('orientationchange'))
+  },angle);
+  assert.equal(await p.locator('html').getAttribute('data-camera'),side);
+  for(const mode of ['Pads','Keys','Chords']){
+   await p.locator('[data-set=layout]').selectOption(mode);
+   const area=await p.locator('.pads,.chordDeck,.keybed').boundingBox();
+   assert.ok(area.x>=(angle===90?64:24)&&area.x+area.width<=844-(angle===90?24:64));
+   assert.ok(area.width>=750);
+   await shot('camera-'+side+mode)
+  }
+ }
+ await p.locator('[data-set=layout]').selectOption('Pads');
+ await click('more');
+ const camera=p.locator('[data-set=camera]');
+ await camera.selectOption('right');
+ assert.equal(await p.locator('html').getAttribute('data-camera'),'right');
+ await camera.selectOption('auto');await click('close');
+ await p.evaluate(()=>{delete navigator.userAgent;delete window.orientation;window.dispatchEvent(new Event('resize'))});
  await p.locator('[data-set=layout]').selectOption('Keys');
  await p.locator('body.full .key').first().waitFor();
  const keys=await p.locator('.key:not(.black)').evaluateAll(els=>els.map(e=>({n:+e.dataset.key,x:e.getBoundingClientRect().x})).sort((a,b)=>a.x-b.x));
