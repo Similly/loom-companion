@@ -16,6 +16,7 @@ private actor PadLoader {
 }
 
 @MainActor final class Studio: ObservableObject {
+    @Published var fullPlay = false
     enum Page { case live, sequence, mix, record, library, device }
     @Published var page = Page.live
     @Published var selected = 0
@@ -52,7 +53,10 @@ private actor PadLoader {
             DispatchQueue.main.async {
                 guard let self else { return }
                 switch update {
-                case let .step(step, tempo): self.playing = step; self.bpm = tempo
+                case let .step(step, tempo):
+                    self.playing = step
+                    self.bpm = tempo
+                    if let step { self.bank.repeatKit(at: step, pattern: self.project.performance) }
                 case .waitingForDownbeat(let waiting): self.waitingForDownbeat = waiting
                 case .gate(let state): self.gate = state
                 case .hit(let i): self.hits[i] = Date()
@@ -65,6 +69,13 @@ private actor PadLoader {
             guard let self else { return }
             self.addAudio(samples, rate: rate, name: "Take \(self.project.takes.count + 1)")
         }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--cond-preview") {
+            bank.previewConductor()
+            project.performance.destination = .hardware
+            project.performance.target = 16
+        }
+        #endif
         bank.player = player
         bank.failure = { [weak self] message in self?.error = message }
         player.set(project.performance, solos: solos)

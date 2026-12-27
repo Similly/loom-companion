@@ -135,7 +135,8 @@ public final class CoreMIDITransport: SysExTransport, @unchecked Sendable {
                 events.insert(.selectedChannel(Int(msg[5])), at: 0)
             }
             for msg in msgs {
-                if let map = FMTracks(msg) { events.insert(.tracks(map), at: 0) }
+                if let map = FMTracks(msg) { events.append(.tracks(map)) }
+                if let state = Conductor(msg) { events.append(.conductor(state)) }
             }
             if !events.isEmpty { callback(events, timestamp) }
         }

@@ -29,10 +29,11 @@ final class Playback: @unchecked Sendable {
     private var loopVoices = Set<Int>()
     private var selectedChannel: Int?
     private var tracks: FMTracks?
+    private var conductor: Conductor?
     private let keys = (0..<10).map { _ in AVAudioPlayerNode() }
     private let speeds = (0..<10).map { _ in AVAudioUnitVarispeed() }
     private var heldKeys = [Int:Int]()
-    func resetTarget() { queue.async { self.selectedChannel = nil; self.tracks = nil } }
+    func resetTarget() { queue.async { self.selectedChannel = nil; self.tracks = nil; self.conductor = nil } }
     private var needsReconnect = false
     private var configObserver: NSObjectProtocol?
     var report: ((Update) -> Void)?
@@ -240,6 +241,7 @@ final class Playback: @unchecked Sendable {
         queue.async { [self] in
             let time = AVAudioTime.seconds(forHostTime: host == 0 ? mach_absolute_time() : host)
             for event in events {
+                if case let .conductor(state) = event { conductor = state; continue }
                 if case let .tracks(map) = event { tracks = map; continue }
                 if case let .selectedChannel(channel) = event {
                     selectedChannel = channel
@@ -247,7 +249,7 @@ final class Playback: @unchecked Sendable {
                 }
                 if case let .note(_, _, velocity) = event {
                     var routing = pattern
-                    if let track = tracks?.track(pattern.target) {
+                    if let track = tracks?.track(conductor?.target(pattern) ?? pattern.target) {
                         routing.target = track.channel
                         if track.kit || track.sliced { routing.base = track.root }
                     }

@@ -17,9 +17,17 @@ struct Melody: View {
     @State private var fingers = [Int]()
     private var compact: Bool { vertical == .compact }
     private var p: Performance { studio.project.performance }
-    private var h: Harmony { p.harmony }
+    private var cond: Conductor? { p.destination.remote ? bank.conductor : nil }
+    private var direct: Bool { cond?.direct(p) == true }
+    private var leads: Bool { direct || (track != nil && cond?.leader == track?.id) }
+    private var h: Harmony {
+        var result = p.harmony
+        if let cond { result.key = cond.key; result.scale = cond.scale }
+        if leads { result.inversion = 0; result.leading = false; result.spread = false; result.strum = 0 }
+        return result
+    }
     private var track: FMTrack? { bank.track(p) }
-    private var bass: Int? { bank.instruments?.bassChannel(h.bassTrack, for: p.target) }
+    private var bass: Int? { bank.bassChannel(h.bassTrack, pattern: p) }
     private var harmony: Binding<Harmony> { $studio.project.performance.harmony }
 
     var body: some View {
@@ -45,16 +53,20 @@ struct Melody: View {
 
     private var tuning: some View {
         HStack(spacing: 6) {
-            Menu {
-                Picker("Grundton", selection: harmony.key) {
-                    ForEach(0..<12, id: \.self) { i in Text(Harmony.names[i]).tag(i) }
-                }
-            } label: { Text(Harmony.names[h.key] + " ▾").frame(minWidth: 35) }
-            Menu {
-                Picker("Tonleiter", selection: harmony.scale) {
-                    ForEach(ScaleKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-            } label: { Text(h.scale.rawValue + " ▾") }
+            if let cond {
+                Label(cond.tonality, systemImage: "link").foregroundStyle(Color.jade)
+            } else {
+                Menu {
+                    Picker("Grundton", selection: harmony.key) {
+                        ForEach(0..<12, id: \.self) { i in Text(Harmony.names[i]).tag(i) }
+                    }
+                } label: { Text(Harmony.names[h.key] + " ▾").frame(minWidth: 35) }
+                Menu {
+                    Picker("Tonleiter", selection: harmony.scale) {
+                        ForEach(ScaleKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                } label: { Text(h.scale.rawValue + " ▾") }
+            }
             Spacer(minLength: 0)
             Button { harmony.octave.wrappedValue -= 1 } label: { Image(systemName: "minus").frame(width: 31, height: 34) }
                 .disabled(h.octave <= 1).accessibilityLabel("Oktave tiefer")
@@ -81,9 +93,11 @@ struct Melody: View {
                     if let voice {
                         Text(voice.notes.map(SampleNames.noteName).joined(separator: " ")).mono(11).lineLimit(3).accessibilityIdentifier("chord-readout")
                     } else {
-                        Text("Akkord halten und links ziehen.").font(.caption).foregroundStyle(.secondary)
+                        Text("Akkord halten und im Kreis ziehen.").font(.caption).foregroundStyle(.secondary)
                     }
-                    if p.destination.remote { bassButton }
+                    if direct {
+                        Text("REC + PLAY am FM-1").font(.caption.bold()).foregroundStyle(Color.jade)
+                    } else if p.destination.remote { bassButton }
                 }.frame(width: 115, alignment: .leading)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -97,12 +111,15 @@ struct Melody: View {
     }
 
     private var degrees: some View {
-        VStack(spacing: 8) {
-            ForEach(0..<2, id: \.self) { row in
+        let count = h.scale.intervals.count
+        let columns = count == 5 ? 3 : count == 7 ? 4 : 5
+        let rows = (count + columns) / columns
+        return VStack(spacing: 8) {
+            ForEach(0..<rows, id: \.self) { row in
                 HStack(spacing: 7) {
-                    ForEach(0..<4, id: \.self) { column in
-                        let i = row*4+column
-                        if i == 7 {
+                    ForEach(0..<columns, id: \.self) { column in
+                        let i = row*columns+column
+                        if i == count {
                             Button {
                                 hold.toggle()
                                 if !hold && pressed.isEmpty { silence() }
@@ -114,7 +131,7 @@ struct Melody: View {
                                     .foregroundStyle(hold ? Color.black : Color.ember)
                                     .background(hold ? Color.ember : Color.panel, in: RoundedRectangle(cornerRadius: 15))
                             }.accessibilityIdentifier("hold")
-                        } else { chordKey(i) }
+                        } else if i < count { chordKey(i) }
                     }
                 }
             }
@@ -126,7 +143,7 @@ struct Melody: View {
         let label = h.chord(i, color: modifier).title
         let tint: Color = i == 0 ? .ember : .jade
         return VStack(spacing: 5) {
-            Text(["I","II","III","IV","V","VI","VII"][i]).mono(11).opacity(0.68)
+            Text(["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"][i]).mono(11).opacity(0.68)
             Text(label).font(.system(size: 21,weight: .bold,design: .rounded)).minimumScaleFactor(0.43).lineLimit(1)
         }.padding(.horizontal, 4).frame(maxWidth: .infinity, maxHeight: .infinity)
             .foregroundStyle(on ? Color.black : Color.primary)
@@ -150,7 +167,8 @@ struct Melody: View {
     }
 
     private func play(_ i: Int) {
-        let v = h.chord(i, color: modifier, previous: previous)
+        let full = h.chord(i, color: modifier, previous: previous)
+        let v = leads ? full.conductorVoicing : full
         previous = v.notes
         degree = i
         voice = v
@@ -158,6 +176,7 @@ struct Melody: View {
     }
     private func perform(_ notes: [Int], _ chord: Voicing? = nil, velocity: Int? = nil) {
         var pattern = p
+        pattern.harmony = h
         if let velocity { pattern.velocity = velocity }
         bank.perform(notes, chord: chord, pattern: pattern, sample: studio.selected, root: studio.take(for: studio.selected)?.root)
     }
@@ -193,24 +212,29 @@ struct Melody: View {
     private var settings: some View {
         NavigationStack {
             Form {
-                if layout == .chords && p.destination.remote {
+                if layout == .chords && p.destination.remote && !direct {
                     Section {
                         Picker("Bassspur", selection: harmony.bassTrack) {
                             Text("Aus").tag(0)
                             if let map = bank.instruments {
                                 ForEach(map.tracks, id: \.id) { t in
                                     Text("T\(t.id) · \(t.name)").tag(t.id)
-                                        .disabled(map.bassChannel(t.id, for: p.target) == nil)
+                                        .disabled(bank.bassChannel(t.id, pattern: p) == nil)
                                 }
                             } else if h.bassTrack > 0 { Text("T\(h.bassTrack) · pausiert").tag(h.bassTrack) }
                         }.disabled(bank.instruments == nil && h.bassTrack == 0)
                         if h.bassTrack != 0 { Stepper("Bass-Oktave \(h.bassOctave)", value: harmony.bassOctave, in: 1...3) }
-                    } header: { Text("Automatischer Bass") } footer: {
+                    } header: { Text("Zusätzlicher App-Bass") } footer: {
                         Text(bank.instruments == nil ? "Die Spurwahl braucht den verbundenen FM-1 mit LOOM-8 USB2." :
-                             "Wähle eine zweite Synth-Spur mit eigenem Kanal. Pro Akkord spielt sie den Grundton. Bei einer Kanalüberschneidung pausiert der Bass.")
+                             cond != nil ? "Nutze für eine eigene Basslinie am FM-1 Diatonic. Der App-Bass spielt nur auf unabhängigen Spuren mit eigenem Kanal und Follows Conductor auf No." :
+                             "Wähle eine zweite Synth-Spur mit eigenem Kanal. Pro Akkord spielt sie den Grundton.")
                     }
                 }
-                if layout == .chords {
+                if layout == .chords && leads {
+                    Section("Conductor") {
+                        Text("Der tiefste Ton bestimmt den Grundton. Akkorde werden zusammen in Grundstellung gespielt. Bei Nonen entfällt die Quinte für die vier Plätze am FM-1.")
+                    }
+                } else if layout == .chords {
                     Section("Akkorde") {
                         Toggle("Kurze Stimmwege", isOn: harmony.leading)
                         if !h.leading { Stepper("Umkehrung \(h.inversion)", value: harmony.inversion, in: 0...2) }
@@ -221,7 +245,7 @@ struct Melody: View {
                     Toggle("Nur Skalentöne", isOn: harmony.locked)
                     Text("Unten anschlagen für lautere Töne. Seitlich über die Tasten streichen zum Gleiten.").font(.footnote)
                 }
-                Stepper("Velocity · \(p.velocity)", value: $studio.project.performance.velocity, in: 1...127)
+                if !direct { Stepper("Velocity · \(p.velocity)", value: $studio.project.performance.velocity, in: 1...127) }
                 if p.destination.remote {
                     Text("Zum Aufnehmen REC am FM-1 verwenden. Der App-Sequenzer bleibt bei deinen Samples.").font(.footnote)
                 }
@@ -270,7 +294,9 @@ private struct PianoRow: View {
     let change: (Int?, Int?, Double) -> Void
     private var whites: [Int] {
         let scale = harmony.locked ? harmony.scale.intervals : ScaleKind.major.intervals
-        return (0..<(7*octaves)).map { start + (harmony.locked ? harmony.key : 0) + $0/7*12 + scale[$0%7] }
+        return (0..<(scale.count * octaves)).map { i in
+            start + (harmony.locked ? harmony.key : 0) + (i / scale.count) * 12 + scale[i % scale.count]
+        }
     }
     var body: some View {
         GeometryReader { geo in

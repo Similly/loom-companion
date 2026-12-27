@@ -76,7 +76,7 @@ struct Desk: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if studio.page != .live || vertical != .compact {
+            if studio.page != .live || (vertical != .compact && !studio.fullPlay) {
                 HStack(spacing: 10) {
                     Image(systemName: "waveform").font(.title2.bold()).foregroundStyle(Color.ember)
                     Text("LOOM-8").font(.system(size: 22, weight: .black, design: .rounded)).tracking(1)
@@ -130,17 +130,25 @@ struct Desk: View {
                 case .device: Hardware(bank: bank)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
-            HStack(spacing: 0) {
-                tab(.live, "Play", "square.grid.2x2.fill")
-                tab(.sequence, "Sequencer", "rectangle.grid.3x2.fill")
-                tab(.mix, "Mix", "slider.vertical.3")
-                tab(.record, "Aufnahme", "waveform")
-                tab(.library, "Takes", "square.stack.3d.up.fill")
-            }.padding(.top, 8)
+            if !studio.fullPlay || studio.page != .live {
+                Divider()
+                HStack(spacing: 0) {
+                    tab(.live, "Play", "square.grid.2x2.fill")
+                    tab(.sequence, "Sequencer", "rectangle.grid.3x2.fill")
+                    tab(.mix, "Mix", "slider.vertical.3")
+                    tab(.record, "Aufnahme", "waveform")
+                    tab(.library, "Takes", "square.stack.3d.up.fill")
+                }.padding(.top, 8)
+            }
         }
         .background(Color.deck.ignoresSafeArea())
         .overlay { if studio.working { ProgressView().panel() } }
+        .onChange(of: bank.conductor != nil) { _, connected in
+            if connected && studio.project.performance.destination == .samples {
+                studio.project.performance.target = 16
+                studio.project.performance.destination = .hardware
+            }
+        }
         .onChange(of: studio.project.performance) { old, new in
             if old.destination != new.destination || old.target != new.target || old.base != new.base { bank.releaseAll() }
             studio.patternChanged()

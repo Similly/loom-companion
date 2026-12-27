@@ -15,6 +15,9 @@ struct Project: Codable {
 enum StudioFiles {
     static var folder: URL {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--cond-preview") {
+            return URL.applicationSupportDirectory.appending(path: "LoomCondTest")
+        }
         if ProcessInfo.processInfo.arguments.contains("--ui-test") {
             return URL.applicationSupportDirectory.appending(path: "Loom8UITest")
         }

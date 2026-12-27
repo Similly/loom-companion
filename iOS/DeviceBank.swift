@@ -16,6 +16,10 @@ import LoomMIDI
 
     @Published var firmware: String?
     @Published private(set) var instruments: FMTracks?
+    @Published private(set) var conductor: Conductor?
+    @Published var kitRepeat = 0
+    private var condHeld: [Int] = []
+    private var subscriptionRetries = 0
     @Published private(set) var releaseID = 0
     private var pendingStrum: Task<Void, Never>?
     private var localNotes = Set<Int>()
@@ -60,7 +64,37 @@ import LoomMIDI
     private var held = [Int: PadNote]()
 
     func track(_ pattern: Performance) -> FMTrack? {
-        pattern.destination.remote ? instruments?.track(pattern.target) : nil
+        guard pattern.destination.remote, conductor?.direct(pattern) != true else { return nil }
+        return instruments?.track(conductor?.target(pattern) ?? pattern.target)
+    }
+
+    func bassChannel(_ id: Int, pattern: Performance) -> Int? {
+        guard pattern.destination.remote, conductor?.direct(pattern) != true,
+              conductor?.permitsBass(id) != false else { return nil }
+        return instruments?.bassChannel(id, for: conductor?.target(pattern) ?? pattern.target)
+    }
+
+    private func sendKeys(_ notes: [Int]) {
+        guard let packet = Conductor.keys(notes), let pipe = link?.transport as? CoreMIDITransport else { return }
+        do { try pipe.send(packet); condHeld = notes }
+        catch { condHeld = []; failure?(String(describing: error)) }
+    }
+
+    private func receive(_ state: Conductor) {
+        if conductor == nil || conductor.map({ state.routingChanged(from: $0) }) == true { releaseAll() }
+        conductor = state
+    }
+
+    #if DEBUG
+    func previewConductor() {
+        instruments = FMTracks([240,125,80,68,4,3,1,8,36,11,2,64,0,0,3,1,0,0,4,2,0,0,5,0,0,0,6,3,0,0,7,4,0,0,8,5,0,0,247])
+        conductor = Conductor([240,125,80,68,6,1,0,0,0,3,1,0,0,1,0,3,4,0,0,0,60,64,67,0,247])
+        firmware = "LOOM-8 0.44-USB3"
+    }
+    #endif
+
+    private func directKeys(_ notes: [Int]) {
+        if !busy && notes != condHeld { sendKeys(notes) }
     }
 
     private func send(_ index: Int, _ note: PadNote) {
@@ -73,6 +107,7 @@ import LoomMIDI
 
     func press(_ index: Int, pattern: Performance, offset: Int = 0) {
         guard pattern.destination.remote else { return }
+        guard conductor?.direct(pattern) != true else { return }
         let target = track(pattern)
         var pitch = pattern.base + index
         if let target, target.kit || target.sliced {
@@ -82,15 +117,31 @@ import LoomMIDI
         send(index, PadNote(channel: target?.channel ?? pattern.target, number: pitch, velocity: pattern.velocity))
     }
 
+    // Retrigger only physically held kit pads, driven by transport steps.
+    func repeatKit(at step: Int, pattern: Performance) {
+        guard kitRepeat > 0, step.isMultiple(of: kitRepeat), !busy, track(pattern)?.kit == true else { return }
+        let pads = held.filter { (0..<11).contains($0.key) }
+        for (i,note) in pads {
+            release(i)
+            send(i, note)
+            if pattern.destination.local { player?.trigger(i) }
+        }
+    }
+
     // Only touch-generated voices live here. Never forward a sequencer step or incoming MIDI.
     func perform(_ notes: [Int], chord: Voicing?, pattern: Performance, sample: Int, root: Int?) {
         pendingStrum?.cancel()
         let main = track(pattern)
-        let remote = chord?.output(for: main) ?? notes
+        let direct = conductor?.direct(pattern) == true
+        if direct { directKeys(Array(notes.prefix(4))) }
+        let remote = direct ? [] : chord?.output(for: main) ?? notes
         let channel = main?.channel ?? pattern.target
-        let bassChannel = instruments?.bassChannel(pattern.harmony.bassTrack, for: pattern.target)
+        let bassChannel = bassChannel(pattern.harmony.bassTrack, pattern: pattern)
         let bass = chord.flatMap { c in bassChannel.map { PadNote(channel: $0, number: c.bass, velocity: pattern.velocity) } }
-        for i in Array(held.keys) where i >= 128 && (i == 300 ? held[i] != bass : !remote.contains(i-128)) {
+        // FOLLOW recomputes harmony on note-on. Rearticulate even a shared
+        // triad when removing the seventh, so the conductor sees the new chord.
+        let leading = chord != nil && main != nil && main?.id == conductor?.leader
+        for i in Array(held.keys) where i >= 128 && (i == 300 ? held[i] != bass : leading || !remote.contains(i-128)) {
             release(i)
         }
         for n in localNotes.subtracting(notes) { player?.keyOff(n); localNotes.remove(n) }
@@ -133,6 +184,7 @@ import LoomMIDI
     }
 
     func releaseAll() {
+        if !condHeld.isEmpty { sendKeys([]); condHeld = [] }
         pendingStrum?.cancel()
         for i in Array(held.keys) { release(i) }
         localNotes.removeAll()
@@ -165,14 +217,22 @@ import LoomMIDI
             player?.connected()
             pipe.onPerformance { [weak self, weak player, weak pipe] events, time in
                 player?.midi(events, host: time)
-                for case .tracks(let map) in events {
+                for event in events {
+                    switch event {
+                    case .tracks, .conductor: break
+                    default: continue
+                    }
                     Task { @MainActor [weak self, weak pipe] in
                         guard let pipe, self?.link?.transport as? CoreMIDITransport === pipe else { return }
-                        self?.receive(map)
+                        if case let .tracks(map) = event { self?.receive(map) }
+                        if case let .conductor(state) = event { self?.receive(state) }
                     }
                 }
             }
-            if firmware?.contains("-USB") == true {
+            if firmware?.contains("-USB3") == true {
+                subscriptionRetries = 3
+                try pipe.send(Conductor.subscribe)
+            } else if firmware?.contains("-USB") == true {
                 try pipe.send([0xF0, 0x7D, 0x50, 0x44, 1, 0xF7])
                 try pipe.send([0xF0, 0x7D, 0x50, 0x44, 3, 0xF7])
             }
@@ -190,6 +250,8 @@ import LoomMIDI
         hub = nil
         player?.stop()
         instruments = nil
+        conductor = nil
+        subscriptionRetries = 0
         firmware = nil
         readOK = false
         status = "USB-MIDI getrennt."
@@ -198,7 +260,12 @@ import LoomMIDI
     func poll() {
         player?.checkClock()
         guard !busy, let source = (link?.transport as? CoreMIDITransport)?.source else { return }
-        if hub?.pairs().contains(where: { $0.source == source }) != true { disconnect() }
+        if hub?.pairs().contains(where: { $0.source == source }) != true { disconnect(); return }
+        if !condHeld.isEmpty { sendKeys(condHeld) }
+        else if subscriptionRetries > 0 && (conductor == nil || instruments == nil) {
+            subscriptionRetries -= 1
+            try? (link?.transport as? CoreMIDITransport)?.send(Conductor.subscribe)
+        }
     }
 
     func read() async {

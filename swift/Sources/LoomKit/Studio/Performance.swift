@@ -5,6 +5,7 @@ public enum PerformanceEvent: Sendable, Equatable {
     case start, resume, stop, tick, position(Int)
     case selectedChannel(Int)
     case tracks(FMTracks)
+    case conductor(Conductor)
     case note(channel: Int, number: Int, velocity: Int)
 
     /// Extract only live events. A SysEx payload word can look exactly like a Note On.
@@ -52,7 +53,7 @@ public struct BeatClock: Sendable {
         case .position(let beat):
             pulse = (beat % 64) * 6
         case .stop: running = false
-        case .note, .selectedChannel, .tracks: break
+        case .note, .selectedChannel, .tracks, .conductor: break
         case .tick:
             guard running else { return nil }
             if reference == nil { reference = seconds; ticks = 0 }

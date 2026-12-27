@@ -58,12 +58,18 @@ public struct FMTracks: Sendable, Equatable {
 
 public enum ScaleKind: String, CaseIterable, Codable, Sendable {
     case minor = "Moll", major = "Dur", dorian = "Dorisch", mixolydian = "Mixolydisch", harmonic = "Harm. Moll"
+    case lydian = "Lydisch", phrygian = "Phrygisch", penta = "Dur-Penta", minorPenta = "Moll-Penta", chromatic = "Chromatisch"
     public var intervals: [Int] {
         switch self {
         case .minor: [0,2,3,5,7,8,10]
         case .major: [0,2,4,5,7,9,11]
         case .dorian: [0,2,3,5,7,9,10]
         case .mixolydian: [0,2,4,5,7,9,10]
+        case .lydian: [0,2,4,6,7,9,11]
+        case .phrygian: [0,1,3,5,7,8,10]
+        case .penta: [0,2,4,7,9]
+        case .minorPenta: [0,3,5,7,10]
+        case .chromatic: Array(0..<12)
         case .harmonic: [0,2,3,5,7,8,11]
         }
     }
@@ -78,6 +84,11 @@ public struct Voicing: Sendable, Equatable {
     public let notes: [Int]
     public let root: Int
     public let bass: Int
+    public var conductorVoicing: Self {
+        var pitches = notes
+        if pitches.count == 5 { pitches.remove(at: 2) }
+        return Self(title: title, notes: pitches, root: root, bass: bass)
+    }
     public func output(for track: FMTrack?) -> [Int] { track?.mono == true ? [root] : notes }
 }
 
@@ -95,24 +106,34 @@ public struct Harmony: Codable, Equatable, Sendable {
     public init() {}
     public static let names = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"]
     public func tone(_ i: Int) -> Int {
-        12 * (octave + 1 + i/7) + key + scale.intervals[i%7]
+        let steps = scale.intervals
+        return 12 * (octave + 1 + i/steps.count) + key + steps[i%steps.count]
     }
     public func chord(_ degree: Int, color: ColorTone = .plain, previous: [Int] = []) -> Voicing {
         let root = tone(degree)
-        var notes = [root, tone(degree+2), tone(degree+4)]
+        // Pentatonic degrees use their parent scale for chord extensions.
+        var parent = self
+        if scale == .penta { parent.scale = .major }
+        if scale == .minorPenta { parent.scale = .minor }
+        let index = parent.scale.intervals.firstIndex(of: (root - tone(0)) % 12) ?? 0
+        func extensionTone(_ offset: Int) -> Int {
+            if scale == .chromatic { return root + [2:4,4:7,6:10,8:14][offset, default: 0] }
+            return root + parent.tone(index+offset) - parent.tone(index)
+        }
+        var notes = [root, extensionTone(2), extensionTone(4)]
         let minor = notes[1] - root == 3, dim = notes[2] - root == 6, aug = notes[2] - root == 8
         var suffix = dim ? "dim" : aug ? "aug" : minor ? "m" : ""
         switch color {
         case .plain: break
         case .seventh, .ninth:
-            let seventh = tone(degree+6)
+            let seventh = extensionTone(6)
             notes.append(seventh)
             let n = color == .ninth ? "9" : "7"
             if dim && seventh - root == 10 { suffix = "m" + n + "♭5" }
             else { suffix += (seventh - root == 11 ? "maj" : "") + n }
             if color == .ninth {
-                notes.append(tone(degree+8))
-                if tone(degree+8) - root == 13 { suffix = suffix.replacingOccurrences(of: "9", with: "7♭9") }
+                notes.append(extensionTone(8))
+                if extensionTone(8) - root == 13 { suffix = suffix.replacingOccurrences(of: "9", with: "7♭9") }
             }
         case .major: notes = [root,root+4,root+7]; suffix = ""
         case .minor: notes = [root,root+3,root+7]; suffix = "m"
