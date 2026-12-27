@@ -36,8 +36,11 @@ const server=http.createServer((req,res)=>{
   await p.setViewportSize({width,height});
   await p.evaluate(()=>window.dispatchEvent(new Event('resize')));
   const link=await p.locator('#link').boundingBox();
-  assert.ok(link.y>=60&&link.x+link.width<=width);
-  assert.equal(await p.locator('#link').innerText(),'Connect FM-1');
+  const menu=await p.locator('[data-do=more]').boundingBox();
+  assert.ok(link.y<20&&link.x>=width/2+104&&link.x+link.width<=width-16);
+  assert.ok(menu.x+menu.width<=width/2-104);
+  assert.equal(await p.locator('#link').innerText(),'Connect');
+  assert.equal(await p.locator('#link').getAttribute('aria-label'),'Connect FM-1');
   assert.ok(await p.locator('#main').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
   await shot('portrait-'+width)
  }

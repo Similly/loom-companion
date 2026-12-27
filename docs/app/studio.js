@@ -211,7 +211,15 @@ function transport(){
  ${btn('gate',['Loop off','Loop on','Next bar'][gate],gate===1?'mint':'')}
  ${btn('timing','☷','orange','aria-label="Timing and MIDI"')}
  <div class="dots">${list(16,()=>'<span></span>')}</div>`;
- $('#link').textContent=hw.link?'● FM-1':'Connect FM-1';$('#link').classList.toggle('connected',!!hw.link)
+ updateLink()
+}
+let connecting=false;
+function updateLink(){
+ const link=$('#link'),compact=document.documentElement.hasAttribute('data-camera-top');
+ const label=hw.link?'● FM-1':connecting?'Connecting…':'Connect FM-1';
+ link.textContent=compact&&!hw.link?(connecting?'…':'Connect'):label;
+ link.setAttribute('aria-label',label);
+ link.classList.toggle('connected',!!hw.link)
 }
 function timing(){
  open('Timing & MIDI',`<div class="panel">${field('Clock source',choose('follow',[[1,'FM-1 Auto'],[0,'Internal']],+s.follow))}
@@ -265,7 +273,7 @@ function disconnect(){
 async function connect(){
  if(!navigator.requestMIDIAccess)throw Error('Web MIDI unavailable. On iPhone open this URL in MIDIWeb Browser. Local sampling still works.');
  if(hw.link){hardware();return}
- $('#link').textContent='Connecting…';
+ connecting=true;updateLink();
  try{
   access=await navigator.requestMIDIAccess({sysex:true});
   hw.midi=async()=>access;
@@ -274,7 +282,7 @@ async function connect(){
   link.input.onmidimessage=e=>{bankReply(e);receive([...e.data],e.timeStamp||performance.now())};
   access.onstatechange=()=>{if(link.input.state==='disconnected'||link.output.state==='disconnected'){disconnect();tell('FM-1 disconnected')}};
   halt();release();s.target=16;s.layout='Auto';subscribe();change();tell('Connected · Press PLAY on the FM-1')
- }finally{transport()}
+ }finally{connecting=false;transport()}
 }
 function feedback(d){
  if(!header.every((n,i)=>d[i]===n)||d.at(-1)!==247||d.slice(4,-1).some(n=>n>127))return;
@@ -470,9 +478,10 @@ function cameraEdges(){
   const angle=window.orientation||screen.orientation?.angle;
   side=!phone||innerWidth<long-28?'system':angle===90?'left':angle===-90||angle===270?'right':'both'
  }
- // Full-screen iPhone web views may also omit the top inset in portrait.
+ // Keep the connection label short beside the camera in fullscreen portrait.
  root.toggleAttribute('data-camera-top',phone&&innerHeight>innerWidth&&innerHeight>=long-48);
- root.dataset.camera=landscape.matches?side:'system'
+ root.dataset.camera=landscape.matches?side:'system';
+ updateLink()
 }
 window.addEventListener('resize',cameraEdges);
 window.addEventListener('orientationchange',cameraEdges);
