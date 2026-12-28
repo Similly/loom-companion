@@ -112,7 +112,7 @@ const server=http.createServer((req,res)=>{
  await click('more');await p.locator('#body [data-do=deviceEdit]').click();
  const edit=k=>p.locator('[data-edit="'+k+'"]'),hit=k=>edit(k).click();
  const commit=async()=>{await hit('save');await p.locator('.editBar').filter({hasText:'Verified'}).waitFor()};
- await hit('note:0:0');await commit();
+ await edit('track').selectOption('0');await hit('note:0:0');await commit();
  await edit('track').selectOption('8');await hit('note:0:60');await hit('note:0:64');await commit();
  await hit('kind:1');await hit('add');await commit();
  await hit('kind:2');await hit('mute:1');await commit();
