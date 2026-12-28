@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-const version='loom-studio-v8';
+const version='loom-studio-v9';
 const shell=['./','./index.html','./guide.html','./studio.js','./engine.js','./style.css','./manifest.webmanifest','./icon.png',
- './lib/device.js','./lib/editor.js','./lib/backup.js','./lib/model.js','./lib/dsp.js','./lib/fm1.js','./lib/loom_samples.js','./lib/fm1ports.js','./lib/idb.js','./lib/waveform.js','./samples/index.json'];
+ './lib/library.js','./lib/crates.js','./lib/device.js','./lib/editor.js','./lib/backup.js','./lib/model.js','./lib/dsp.js','./lib/fm1.js','./lib/loom_samples.js','./lib/fm1ports.js','./lib/idb.js','./lib/waveform.js','./samples/index.json'];
 const sounds='loom-clips-v1';
 async function announce(message){
  for(const win of await self.clients.matchAll({includeUncontrolled:true}))if(win.url.startsWith(self.registration.scope))win.postMessage(message)
@@ -19,10 +19,11 @@ let saving;
 async function save(){
  const cache=await caches.open(sounds);
  const catalog=await (await (await caches.open(version)).match('./samples/index.json')).json();
+ const required=catalog.filter(t=>t.essential);
  let done=0;
  async function worker(){
-  while(catalog.length){
-   const item=catalog.pop(),url='./samples/'+item.id+'.wav';
+  while(required.length){
+   const item=required.pop(),url='./samples/'+item.id+'.wav';
    if(!await cache.match(url)){
     const response=await fetch(url);
     if(!response.ok)throw Error('Missing sample');

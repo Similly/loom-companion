@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import * as library from './lib/library.js';
+import {crates} from './lib/crates.js';
 import * as wire from './lib/device.js';
 import {projectEditor} from './lib/editor.js';
 import * as model from './lib/model.js';
@@ -60,7 +62,7 @@ async function showEditor(initial){
 }
 function close(){
  if(busy||deviceEditor&&!deviceEditor.discard())return;
- deviceEditor?.dispose();deviceEditor=null;
+ soundsUI.exit();deviceEditor?.dispose();deviceEditor=null;
  if(modal==='progression'&&!progressOn)quietProgression();sheet.close();modal='';stopPreview();document.body.append(notice)}
 sheet.oncancel=e=>{e.preventDefault();close()};
 function bounds(t,k){
@@ -96,17 +98,7 @@ async function create(samples,sr,name,extra={}){
  t.id=await db.put('takes',t);takes.unshift(t);save();return t
 }
 async function starter(){
- for(const [i,name] of ['Kick','Snare','Hat','Rim'].entries()){
-  const x=new Float32Array(24000);let last=0;
-  for(let j=0;j<x.length;j++){
-   const t=j/48000,n=Math.random()*2-1;
-   x[j]=.85*(i===0?Math.sin(2*Math.PI*(50*t+3*(1-Math.exp(-58*t))))*Math.exp(-10*t):
-    i===1?(.55*Math.sin(1130*t)*Math.exp(-18*t)+.45*n)*Math.exp(-15*t):
-    i===2?(n-last)*.34*Math.exp(-43*t):(.6*Math.sin(3150*t)+.4*Math.sin(5210*t))*Math.exp(-39*t));
-   last=n
-  }
-  if(free()!=null)assign(await create(x,48000,name),free())
- }
+ try{await soundsUI.starter()}catch{tell('Starter drums unavailable. Open Samples to retry.')}
  s.sel=0;change()
 }
 async function audio(){
@@ -133,10 +125,10 @@ async function audio(){
  await startup
 }
 function stopPreview(){pendingPreview=null;if(preview){preview.onended=null;preview.stop();preview=null}}
-function listen(t,k=null,loop=false,speed=1){
+function listen(t,k=null,loop=false,speed=1,level=1){
  stopPreview();const [a,b]=bounds(t,k),buf=ctx.createBuffer(1,b-a,t.sr);
  buf.copyToChannel(t.samples.subarray(a,b),0);
- const src=ctx.createBufferSource();src.buffer=buf;src.playbackRate.value=speed;src.connect(ctx.destination);src.loop=loop;src.started=ctx.currentTime;
+ const src=ctx.createBufferSource();src.buffer=buf;src.playbackRate.value=speed;src.level=ctx.createGain();src.level.gain.value=level;src.connect(src.level).connect(ctx.destination);src.loop=loop;src.started=ctx.currentTime;
  src.onended=()=>{if(preview===src)preview=null};src.start();preview=src
 }
 function flash(i){
@@ -662,38 +654,8 @@ function select(i){
 }
 
 // Library and non-destructive editor
-let group='All',chosen,clip,query='',wave,edit,sensitivity=.45,zoom=1,gridBpm=120,editPage=0,tapStart=-1;
-function samples(){
- open('Samples · '+catalog.length,`<div class="row">${btn('mine','My packs')}${btn('import','Import')}${btn('syncAudition',syncPreview?'On beat ✓':'On beat',syncPreview?'mint':'')}</div><div class="library"><input type="search" placeholder="Sound, voice or BPM" value="${esc(query)}" id="search">
- <div class="categories">${['All','Soul','Scat','Preach','Breaks','★'].map(n=>btn('group:'+n,n,group===n?'mint':'')).join('')}</div>
- <div id="selection"></div></div><div id="sounds"></div>`,'samples');
- showSounds();$('#search').oninput=e=>{query=e.target.value;showSounds()}
-}
-function showSounds(){
- const filtered=catalog.filter(t=>(group==='All'||group===t.group||(group==='★'&&s.favorites.includes(t.id)))&&[t.title,t.original,t.artist,t.bpm].join(' ').toLowerCase().includes(query.toLowerCase()));
- $('#sounds').innerHTML=filtered.map(t=>`<div class="row item">${btn('sample:'+t.id,`<span class="row"><i>${chosen===t&&preview?'■':'▶'}</i><span class="grow">${esc(t.title)}<small>${t.bpm?t.bpm+' BPM · '+t.bars+' bar':t.group} · ${(t.frames/32000).toFixed(1)} s</small></span><svg viewBox="0 0 96 100" preserveAspectRatio="none" fill="currentColor">${list(48,i=>`<rect x="${2*i}" y="${50-t.peaks[i]/2}" width="1.5" height="${t.peaks[i]}"/>`)}</svg></span>`,'grow '+(chosen===t?'active':''))}
- ${btn('star:'+t.id,s.favorites.includes(t.id)?'★':'☆','orange','aria-label="Favorite '+esc(t.title)+'"')}</div>`).join('')||'<p>No matches</p>';
- const i=take(slot())?free():slot();
- $('#selection').innerHTML=chosen&&clip?`<div class="row"><b>${esc(chosen.title)}</b><small><a href="${chosen.url}" target="_blank" rel="noopener">${esc(chosen.artist)} · CC0 ↗</a></small></div>
- <div class="row">${btn('use:fit','Fit')}${btn('use:chop','Chop','mint grow')}${btn('use:pad',i==null?'Pads full':'To pad '+label(i),'primary grow',i==null?'disabled':'')}</div>`:'<p>Tap to preview · ★ to save favorites</p>'
-}
-async function audition(id){
- if(chosen?.id===id&&(preview||pendingPreview)){stopPreview();showSounds();return}
- stopPreview();chosen=catalog.find(t=>t.id===id);clip=null;showSounds();
- const r=window.travelSounds?new Response(Uint8Array.from(atob(window.travelSounds[id]),ch=>ch.charCodeAt(0))):await fetch('./samples/'+id+'.wav');if(!r.ok)throw Error('Sample unavailable. Download offline sounds in the studio menu.');
- const buf=await r.arrayBuffer();if(chosen?.id!==id||modal!=='samples')return;
- const {x,rate}=L.readWav(buf);
- clip={samples:Float32Array.from(x),sr:rate,start:0,end:x.length};auditionClip(clip,chosen.bpm);
- showSounds()
-}
-async function use(kind){
- if(!clip||recording)return tell('Finish recording before loading samples');
- const t=await create(clip.samples,clip.sr,chosen.title,{recent:Date.now(),sourceId:chosen.id,bpm:chosen.bpm,loop:!!chosen.bars,bars:chosen.bars,
-  cuts:chosen.bars?dsp.evenSlices(0,clip.end,chosen.bars===1?16:chosen.bars*4):kind==='chop'?dsp.detectOnsets(clip.samples,clip.sr,{max:16}):[0]});
- stopPreview();
- if(kind==='chop'){editor(t);return}if(kind==='fit'){smart(t);return}
- assign(t,take(slot())?free():slot());close();change();go(1);tell('Loaded '+label(slot()))
-}
+let wave,edit,sensitivity=.45,zoom=1,gridBpm=120,editPage=0,tapStart=-1;
+function samples(){soundsUI.open()}
 function assignMenu(){
  open('Assign '+label(slot()),`<div class="row">${btn('samples','Samples','primary')}${btn('import','Import')}${btn('clearPad','Clear pad')}</div>
  ${takes.map(t=>`<div class="row item">${btn('listen:'+t.id,'▶','orange')}${btn('load:'+t.id,esc(t.name),'ell grow')}${t.cuts.length>1?btn('sliceMenu:'+t.id,t.cuts.length+' slices'):''}</div>`).join('')}`,'assign')
@@ -714,6 +676,8 @@ async function importAudio(f){
  if(f.size>150e6)throw Error('File too large');
  const buf=await ctx.decodeAudioData(await f.arrayBuffer());
  const samples=dsp.monoOf(Array.from({length:buf.numberOfChannels},(_,i)=>buf.getChannelData(i)));
+ const same=takes.find(t=>t.samples.length===samples.length&&t.sr===buf.sampleRate&&library.fingerprint(t.samples,t.sr)===library.fingerprint(samples,buf.sampleRate));
+ if(same){smart(same);return tell('Already in this project')}
  const t=await create(samples,buf.sampleRate,f.name.replace(/\.[^.]+$/,''));analyze(t);smart(t)
 }
 function editor(t){
@@ -798,7 +762,7 @@ async function editAction(a,b){
 }
 
 // Changes to the FM-1 are staged locally until an explicit, verified replacement.
-let quality=0,backups=[];
+let quality=0,backups=[],optimized=null;
 const bankProgress=f=>{if($('#progress'))$('#progress').value=f};
 async function backup(img){
  if(!img)return;
@@ -812,8 +776,8 @@ async function hardware(){
  <p>Standard FM-1 only. Save your project and stop the transport before working with flash.</p>
  <div class="row">${btn('readBank',hw.readOk?'Read again':'Read sample bank','primary')}${btn('bankBackup','Back up','',!hw.devImg?'disabled':'')}</div>
  ${hw.readOk?`<div class="panel stack">${field('New sample quality',choose('quality',[[0,'Auto'],...L.RATES.map(n=>[n,n+' Hz'])],quality))}
- <p>${hw.count}/32 slots · ${hw.fset.length} factory sounds · ${plan.err?esc(plan.err):(plan.used/1024).toFixed(1)+' / 198 KiB'}</p>
- ${hw.items.map((it,i)=>`<div class="row"><button class="grow ell" data-do="bankTake:${i}">${i+1} · ${esc(it.name)}</button>${btn('raise:'+i,'↑')}${btn('lower:'+i,'↓')}${btn('remove:'+i,'×')}</div>`).join('')}
+ <p>${hw.count}/32 slots · ${hw.fset.length} factory sounds · ${plan.err?esc(plan.err):(plan.used/1024).toFixed(1)+' KiB used · '+((L.BANK_MAX_DATA-plan.used)/1024).toFixed(1)+' KiB free · '+(plan.chose||quality||'Auto')+' Hz'}</p>
+ ${hw.items.map((it,i)=>`<div class="row"><button class="grow ell" data-do="bankTake:${i}">${i+1} · ${esc(it.name)}${it.isNew&&it.x?'<small>'+((it.x.length*4)/1024).toFixed(0)+' KiB PCM → ≈ '+(L.sampleBytes(L.lengthAt(it.x.length,it.sr,plan.chose||quality||11025),it.cuts?.length||0)/1024).toFixed(1)+' KiB · '+(it.cuts?.length||0)+' cuts</small>':''}</button>${btn('raise:'+i,'↑')}${btn('lower:'+i,'↓')}${btn('remove:'+i,'×')}</div>`).join('')}
  <p>Tap a slot to copy it to Takes. Moving slots may change existing beats.</p>
  <div class="row wrap">${btn('bankSelect','Add take')}${btn('wavetable','Wavetable')}${btn('factory','Factory from backup')}</div>
  <div class="row">${btn('erase','Erase bank')}${btn('write','Send bank','primary',plan.err||!plan.img?'disabled':'')}</div></div>`:''}
@@ -851,14 +815,54 @@ async function writeBank(img){
  })
 }
 async function addToBank(t){
- if((t.end-t.start)/t.sr>36)throw Error('Trim to 36 seconds for the FM-1.');
+
  if(!hw.readOk){if(!hw.link){await hardware();tell('Connect and read the bank first.');return}await transfer(()=>hw.read(bankProgress))}
- hw.add(t);await hardware()
+ if(hw.items.some(it=>it.isNew&&it.takeId===t.id)&&!confirm('A take with this ID is already staged. Add another copy?'))return;
+ if((t.end-t.start)/t.sr<=36){
+  hw.add(t);const plan=hw.plan(quality||null);
+  if(!plan.err)return hardware();
+  hw.items.pop()
+ }
+ return optimizeTake(t)
+}
+function optimizeTake(t){
+ if(!hw.readOk)throw Error('Read the FM-1 bank first.');
+ if(hw.count>=32)throw Error('No free slots. Remove a staged item first.');
+ const x=t.samples.subarray(t.start,t.end),[a,b]=dsp.soundBounds(x,t.sr);
+ const rate=quality||11025,base=hw.plan(rate);
+ if(base.err)throw Error(base.err);
+ let end=Math.min(b,a+t.sr*36);
+ // Binary search the encoded size before trying the actual region-aware bank builder.
+ let lo=0,hi=end-a;
+ while(lo<hi){
+  const mid=Math.ceil((lo+hi)/2);
+  if(L.sampleBytes(L.lengthAt(mid,t.sr,rate))<=L.BANK_MAX_DATA-base.used)lo=mid;else hi=mid-1
+ }
+ end=a+lo;
+ let plan;
+ for(let retry=0;retry<16&&end-a>t.sr*.04;retry++){
+  const crop=end<b;
+  const samples=library.prepare(x.slice(a,end),t.sr,.003);
+  optimized={...t,samples,start:0,end:samples.length,loop:!crop&&t.loop,bars:crop?0:t.bars,
+   cuts:[0,...t.cuts.filter(c=>c>t.start+a&&c<t.start+end).map(c=>c-t.start-a)]};
+  hw.add(optimized);plan=hw.plan(quality||null);
+  const it=hw.items.pop();hw.cache.delete(it);
+  if(!plan.err)break;
+  end-=Math.max(1,Math.ceil((end-a)*.04))
+ }
+ if(!plan||plan.err)throw Error('Not enough space. Remove a sample or choose lower quality.');
+ open('Fit to remaining space',`<h3>${esc(t.name)}</h3><p>${(x.length/t.sr).toFixed(2)} s → ${(optimized.end/t.sr).toFixed(2)} s · ${plan.chose} Hz · ${optimized.cuts.length} slice starts</p>
+  <p>Trim silence, normalize and fade edges. ${end<b?'Tail cropped to fit. Loop disabled.':''} Original take unchanged.</p>
+  <p>${(plan.used/1024).toFixed(1)} KiB total · ${((L.BANK_MAX_DATA-plan.used)/1024).toFixed(1)} KiB free</p>
+  <div class="row">${btn('hearFit','Preview')}${btn('acceptFit','Stage crop','primary')}${btn('hardware','Cancel')}</div>`,'crop')
 }
 function restoreBank(img){return writeBank(L.build(L.keptOf(validBank(img))).img)}
 async function bankAction(a,i){
  switch(a){
-  case 'hardware':return hardware();
+  case 'hardware':stopPreview();return hardware();
+  case 'hearFit':listen(optimized);return;
+  case 'acceptFit':if(modal==='crop'&&optimized&&hw.readOk){hw.add(optimized);optimized=null;stopPreview()}return hardware();
+  case 'optimize':return optimizeTake(takes.find(t=>t.id===i));
   case 'disconnect':disconnect();close();return;
   case 'readBank':
    if(hw.dirty&&!confirm('Discard staged edits and read the device?'))return;
@@ -873,7 +877,7 @@ async function bankAction(a,i){
    const x=Float32Array.from(L.imaDecode(t.adpcm,t.n),n=>n/32768);
    await create(x,t.rate,t.name,{root:t.root,loop:!!t.loop,bars:t.bars,cuts:t.cuts?.map(c=>Math.round(x.length*c/65536))||[0]});tell('Copied to Takes');break
   }
-  case 'bankSelect':open('Add take',takes.map(t=>`<div>${btn('stage:'+t.id,esc(t.name))}</div>`).join(''));return;
+  case 'bankSelect':open('Add take',takes.map(t=>`<div>${btn('stage:'+t.id,esc(t.name))} ${btn('optimize:'+t.id,'Optimize')}</div>`).join(''));return;
   case 'stage':return addToBank(takes.find(t=>t.id===i));
   case 'wavetable':return pick('.wav',false,async f=>{
    if(hw.count>=32)throw Error('Bank full');
@@ -944,7 +948,7 @@ function more(){
  ${field('Landscape camera',choose('camera',cameraModes,cameraMode,'Landscape camera'))}
  <div class="panel stack"><h3>On this device</h3><p id="cacheStatus">${esc(cacheStatus)}</p>${btn('offline','Save for offline use','mint')}
  <p>Open in MIDIWeb Browser on iPhone for USB MIDI. Choose Open Site as App for full screen. Test in airplane mode before traveling.</p>
- ${window.travelSounds?'':'<a href="./travel.html">Open Travel edition · 76 sounds included ↗</a>'}
+ ${window.travelSounds?'':'<a href="./travel.html">Open Travel edition · 400 sounds included ↗</a>'}
  <p>Sessions live in this browser. Export before clearing website data or changing browsers.</p>
  ${btn('exportSession','Export session')} ${btn('restoreSession','Import session')}</div>
  <div class="panel stack">${btn('takes','Takes')} ${btn('sources','Recording')} ${btn('panic','Stop all')}
@@ -1159,10 +1163,24 @@ document.addEventListener('click',safe(async e=>{
   case 'skip':capture('Skip Back',s.bars);break;
   case 'seconds':close();capture('Skip Back');break;
   case 'samples':samples();break;
-  case 'group':group=b;query='';stopPreview();clip=chosen=null;samples();break;
-  case 'sample':await audition(b);break;
-  case 'use':await use(b);break;
-  case 'star':s.favorites=s.favorites.includes(b)?s.favorites.filter(v=>v!==b):[...s.favorites,b];save();showSounds();break;
+  case 'zip':pick('.zip',false,soundsUI.importZip);break;
+  case 'packMark':markedTakes.has(i)?markedTakes.delete(i):markedTakes.add(i);showMine();break;
+  case 'packAll':for(const item of mineResults())markedTakes.add(item.id);showMine();break;
+  case 'packNone':markedTakes.clear();showMine();break;
+  case 'packMove':case 'packTag':{
+   const move=a==='packMove',value=prompt(move?'Move to pack (blank for Unfiled)':'Add tags');
+   if(value===null)break;
+   for(const item of takes.filter(x=>markedTakes.has(x.id))){
+    if(move)item.folder=value.trim().slice(0,100);
+    else item.tags=[item.tags,value.trim()].filter(Boolean).join(' ').slice(0,100)
+   }
+   markedTakes.clear();save();showMine();break
+  }
+  case 'packExport':soundsUI.exportPack(markedTakes.size?takes.filter(x=>markedTakes.has(x.id)):mineResults());break;
+  case 'labTake':soundsUI.labView(t);break;
+  case 'sample':await soundsUI.audition(b);break;
+  case 'use':await soundsUI.use(b);break;
+  case 'star':s.favorites=s.favorites.includes(b)?s.favorites.filter(v=>v!==b):[...s.favorites,b];save();if(modal==='sampleInfo')soundsUI.menu();else soundsUI.show();break;
   case 'sound':sound();break;
   case 'previewPad':hit(slot(),'sound');break;
   case 'resetPad':{const {steps,take,slice}=pad();setSlot(slot(),{...fresh(),steps,take,slice});sound();change();break}
@@ -1188,7 +1206,7 @@ document.addEventListener('click',safe(async e=>{
 }));
 function cacheMessage(msg){cacheStatus=msg;if($('#cacheStatus'))$('#cacheStatus').textContent=msg}
 async function offline(){
- if(window.travelSounds){cacheMessage('Travel edition · All 76 samples embedded. Use Make Available Offline in MIDIWeb Browser.');return}
+ if(window.travelSounds){cacheMessage('Travel edition · 400 embedded samples. Use Make Available Offline in MIDIWeb Browser.');return}
  if(!navigator.serviceWorker){cacheMessage('This browser does not support offline caching.');return}
  cacheMessage('Preparing offline files…');
  const reg=await navigator.serviceWorker.register('./sw.js');reg.update().catch(()=>{});
@@ -1202,6 +1220,11 @@ async function init(){
  const pref=localStorage.getItem('loom-camera');
  if(cameraModes.some(([key])=>key===pref))cameraMode=pref;
  cameraEdges();
+ if(window.travelSounds)catalog=window.travelCatalog;
+ else{
+  const r=await fetch('./samples/index.json');if(!r.ok)throw Error('Sample catalog unavailable');
+  catalog=await r.json()
+ }
  const stored=localStorage.getItem('loom-v1');
  const current=await db.get('projects',Number(localStorage.getItem('loom-current'))||0);
  if(current){s=model.extend(current.state);takes=await hydrate(current.clips);projectId=current.id}
@@ -1211,9 +1234,7 @@ async function init(){
  for(let i=0;i<64;i++)if(!take(i))s.pads[i]=fresh();
  if(!current&&!stored&&takes.length&&!s.pads.some(p=>p.take))takes.slice(0,16).forEach((t,i)=>assign(t,i));
  baseline=snapshot();save();render();
- if(window.travelSounds){catalog=window.travelCatalog;return}
- const r=await fetch('./samples/index.json');if(!r.ok)throw Error('Sample catalog unavailable');
- catalog=await r.json();if(modal==='samples')samples()
+
 }
 
 // Immutable PCM lives once in takes. Projects, checkpoints and undo frames own their
@@ -1249,7 +1270,7 @@ async function flush(){save();await writes}
 function resetPlayback(){
  halt();release();post('panic');post('plan',{items:[]});post('gate',{value:1});
  gate=1;bar=0;solos=[];queued=null;armed=live=progressOn=false;planMode='';linkedScene=-1;
- fxLatch=null;activeLoops.clear();stopPreview();chosen=clip=null;laneIndex=0;progIndex=macroIndex=0;mixPage='App';arrPage='Steps'
+ fxLatch=null;activeLoops.clear();soundsUI.reset();markedTakes.clear();laneIndex=0;progIndex=macroIndex=0;mixPage='App';arrPage='Steps'
 }
 async function switchProject(data,audioData){
  if(recording||running)throw Error('Stop before switching projects.');
@@ -1609,6 +1630,7 @@ function progressStep(){
  for(const x of s.chords){if(!offset){playVoicing(x);return}offset-=x.bars*16;if(offset<0)return}
 }
 
+const markedTakes=new Set();
 let smartTake,packQuery='',packKey=-1,packBpm=0;
 function analyze(t){
  const hz=dsp.detectPitch(t.samples.subarray(t.start,t.end),t.sr);
@@ -1627,7 +1649,7 @@ function smart(t){
  <b>${bpm||s.tempo} BPM · ${names[harmony().key]} ${scales[harmony().scale]} · ${amount>0?'+':''}${amount} st</b>
  <p>Estimates only. Check tempo and root by ear. Use 0 BPM for hits and Unknown for drums. Fit changes app playback. FM-1 gets the original trim.</p></div>
  ${textField('folder','Pack',t.folder)}${textField('tags','Tags',t.tags)}
- <div class="row wrap">${btn('auditionMine:'+t.id,'Preview')}${btn('fit','Fit to song','mint')}${btn('edit:'+t.id,'Chop')}${btn('toDevice','Add to FM-1')}${btn('mine','My packs')}</div>`,'smart')
+ <div class="row wrap">${btn('auditionMine:'+t.id,'Preview')}${btn('fit','Fit to song','mint')}${btn('edit:'+t.id,'Chop')}${btn('labTake:'+t.id,'Vocal Lab')}${btn('toDevice','Add to FM-1')}${btn('mine','My packs')}</div>`,'smart')
 }
 async function browsePacks(){
  const other=(await db.all('projects')).filter(p=>p.id!==projectId);
@@ -1643,17 +1665,23 @@ async function bringPack(id,index){
 function mine(){
  open('My packs',`<div class="row"><input type="search" class="grow" id="findPack" placeholder="Pack, tag or name" value="${esc(packQuery)}">${btn('import','Import')}${btn('syncAudition',syncPreview?'On beat ✓':'On beat',syncPreview?'mint':'')}</div>
  <div class="row">${choose('packKey',[[-1,'Any key'],...names.map((n,i)=>[i,n])],packKey)}${choose('packBpm',[[0,'All tempos'],[1,'Project ±5'],[2,'Project ±15']],packBpm)}</div>
- ${btn('browsePacks','From another project')}<div id="found" class="stack"></div>`,'mine');
+ <div class="row wrap">${btn('samples','Library')}${btn('browsePacks','From another project')}${btn('zip','Import ZIP')}</div><div id="packTools" class="row wrap"></div><div id="found" class="stack"></div>`,'mine');
  $('#findPack').oninput=e=>{packQuery=e.target.value;showMine()};showMine()
 }
+function mineResults(){
+ return takes.filter(t=>(packKey<0||t.pitched&&t.root%12===packKey)&&(!packBpm||Math.abs(t.bpm-(bpm||s.tempo))<=(packBpm===1?5:15))&&[t.folder,t.name,t.tags,t.bpm].join(' ').toLowerCase().includes(packQuery.toLowerCase()));
+}
 function showMine(){
- const found=takes.filter(t=>(packKey<0||t.pitched&&t.root%12===packKey)&&(!packBpm||Math.abs(t.bpm-(bpm||s.tempo))<=(packBpm===1?5:15))&&[t.folder,t.name,t.tags,t.bpm].join(' ').toLowerCase().includes(packQuery.toLowerCase()));
- $('#found').innerHTML=found.sort((a,b)=>(b.recent||0)-(a.recent||0)).map(t=>`<div class="row panel">${btn('auditionMine:'+t.id,'▶','orange')}${btn('smart:'+t.id,esc(t.name)+'<small>'+esc(t.folder||'Unfiled')+' · '+(t.bpm||'—')+' BPM · '+(t.pitched?names[t.root%12]:'—')+' · '+s.pads.flatMap((p,i)=>p.take===t.id?[label(i)]:[]).join(' ')+'</small>','grow ell')}${btn('edit:'+t.id,'Chop')}</div>`).join('')||'<p>No matching takes in this project.</p>'
+ for(const id of markedTakes)if(!takes.some(t=>t.id===id))markedTakes.delete(id);
+ const n=markedTakes.size;
+ $('#packTools').innerHTML=btn('packAll','Select results')+btn('packExport',n?'Export '+n+' · ZIP':'Export results · ZIP')+
+  (n?btn('packMove','Move')+btn('packTag','Tag')+btn('packNone','Clear selection'):'');
+ $('#found').innerHTML=mineResults().sort((a,b)=>(b.recent||0)-(a.recent||0)).map(t=>`<div class="row panel">${btn('packMark:'+t.id,markedTakes.has(t.id)?'✓':'+',markedTakes.has(t.id)?'mint':'')}${btn('auditionMine:'+t.id,'▶','orange')}${btn('smart:'+t.id,esc(t.name)+'<small>'+esc(t.folder||'Unfiled')+' · '+(t.bpm||'—')+' BPM · '+(t.pitched?names[t.root%12]:'—')+' · '+s.pads.flatMap((p,i)=>p.take===t.id?[label(i)]:[]).join(' ')+'</small>','grow ell')}${btn('edit:'+t.id,'Chop')}</div>`).join('')||'<p>No matching takes in this project.</p>'
 }
 function auditionClip(t,tempo){
  stopPreview();
  const play=()=>{listen(t,null,false,syncPreview&&tempo?clamp((bpm||s.tempo)/tempo,.25,4):1);
- preview.onended=()=>{preview=null;if(modal==='samples')showSounds()}};
+ preview.onended=()=>{preview=null;if(modal==='samples')soundsUI.show()}};
  if(syncPreview&&running){pendingPreview=play;tell('Preview · next bar')}else play()
 }
 
@@ -1803,7 +1831,7 @@ async function studioAction(a,b,c,i,el){
   case 'mine':mine();break;
   case 'browsePacks':await browsePacks();break;
   case 'bringPack':await bringPack(i,+c);break;
-  case 'syncAudition':syncPreview=!syncPreview;stopPreview();if(modal==='mine')mine();else samples();break;
+  case 'syncAudition':syncPreview=!syncPreview;stopPreview();if(modal==='mine')mine();else soundsUI.browser();break;
   case 'smart':if(modal==='edit'){await saveEdit();smart(takes.find(v=>v.id===i))}else smart(t);break;
   case 'auditionMine':t.recent=Date.now();save();auditionClip(t,t.bpm);break;
   case 'fit':{
@@ -1815,4 +1843,16 @@ async function studioAction(a,b,c,i,el){
  }
  return true
 }
+const soundsUI=crates({
+ root:body,esc,btn,choose,open,stop:stopPreview,listen,tell,safe,create,save,change,assign,free,label,download,pick,
+ editor,smart,addToBank,hardware,analyze,mine,
+ state:()=>({catalog,s,tempo:bpm||s.tempo,key:harmony().key,names,takes,hw,sync:syncPreview,modal,ctx,recording,playing:!!(preview||pendingPreview)}),
+ done(){close();change();go(1)},
+ toPad(t){assign(t,take(slot())?free():slot());close();change();go(1);tell('Loaded '+label(slot()))},
+ volume(v){if(preview?.level)preview.level.gain.value=v},
+ preview(t,loop,level,refresh){
+  const play=()=>{listen(t,null,loop,1,level);preview.onended=()=>{preview=null;refresh()}};
+  if(syncPreview&&running){pendingPreview=play;tell('Preview · next bar')}else play()
+ }
+});
 init().catch(e=>{render();tell(e.message)});

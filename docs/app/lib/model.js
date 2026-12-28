@@ -20,6 +20,14 @@ export function extend(s){
 export function validate(s){
  const int=(v,n,min=0)=>Number.isInteger(v)&&v>=min&&v<=n;
  const arr=(x,max,fn)=>Array.isArray(x)&&x.length<=max&&x.every(fn);
+ if(s.library!=null){
+  const {ratings,collections,kits,recent}=s.library;
+  const str=v=>typeof v==='string',sixteen=(xs,fn)=>arr(xs,16,fn)&&xs.length===16;
+  if(!ratings||typeof ratings!=='object'||Array.isArray(ratings)||!Object.values(ratings).every(n=>int(n,5))||
+     !arr(recent,80,str)||!arr(collections,4096,c=>c&&str(c.name)&&arr(c.ids,8192,str))||
+     !arr(kits,4096,k=>k&&str(k.name)&&sixteen(k.ids,str)&&sixteen(k.gain,v=>Number.isFinite(v)&&v>=0&&v<=1)&&
+       sixteen(k.pitch,v=>int(v,12,-12))&&arr(k.locks,16,v=>int(v,15))))throw Error('Invalid sample library');
+ }
  const cc=x=>int(x.track,11,1)&&int(x.cc,112);
  const effect=x=>x==null||typeof x.name==='string'&&[x.x,x.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1);
  const chord=x=>int(x.bars,64,1)&&int(x.root,127,1)&&typeof x.label==='string'&&x.notes.length&&arr(x.notes,8,n=>int(n,127,1));

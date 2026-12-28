@@ -227,3 +227,23 @@ body:not(.full) #project{display:flex;align-items:center;gap:12px;justify-conten
 .deviceEdit .roll .hit{background:var(--g)}
 .deviceEdit .roll .on{background:var(--o)}
 .lanePlot{display:block;width:100%;height:180px;background:repeating-linear-gradient(90deg,var(--in) 0 1px,var(--panel) 1px 6.25%);fill:var(--g);touch-action:none;border-radius:12px}
+.crateFilters,.flipGrid,.keyGrid,.kitGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.crateFilters select,.crateCard button,.crateTabs button{font-size:13px}
+.crateCard{display:flex;align-items:center;gap:8px;padding:8px}
+.crateCard .grow{text-align:left;background:transparent}
+.flipGrid,.keyGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kitGrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kitGrid button,.keyGrid button{min-height:64px;font-size:12px;padding:6px}
+.keyGrid button{background:var(--ink);color:var(--bg);touch-action:none}
+.keyGrid .black{background:var(--in);color:var(--ink)}
+.keyGrid button.on{background:var(--o);color:#171717}
+.keyGrid small{color:inherit;opacity:.72}
+.audition{position:sticky;top:0;background:var(--panel);padding:8px;border-radius:14px;z-index:3;touch-action:pan-y}
+.audition .row{gap:4px;flex-wrap:nowrap}
+.audition .row+.row{margin-top:5px}
+.audition button{font-size:12px;min-height:36px;padding:6px;flex-shrink:0}
+.audition b{flex:1}
+#sounds .item{min-width:0}
+#sounds .item .grow{min-width:0}
+#sounds .item svg{max-width:22%}
+@media(max-height:500px){.audition{position:static}.keyGrid{grid-template-columns:repeat(6,minmax(0,1fr))}}

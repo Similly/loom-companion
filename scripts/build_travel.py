@@ -24,6 +24,8 @@ def exported(path):
     return ",".join(re.findall(r"^export (?:async )?(?:class|const|function) (\w+)", read(path), re.M))
 
 catalog = json.loads(read("samples/index.json"))
+catalog = [t for t in catalog if t.get("travel")]
+assert len(catalog)==400
 sounds = {}
 for clip in catalog:
     raw = (app / "samples" / (clip["id"]+".wav")).read_bytes()
@@ -39,7 +41,9 @@ source = "\n".join([
     module("model", inline("lib/model.js"), exported("lib/model.js")),
     module("db", inline("lib/idb.js"), exported("lib/idb.js")),
     module("L", inline("lib/fm1ports.js")+"\n"+inline("lib/loom_samples.js"),
-           "noteName,noteFromName,cleanName,readWav,seekLink,notFound,keptOf,isFactory,readBank,build,sendBank,backupBank,factoryOf,makeRoom,pack7,unpack7,crc32,parseHeader,wavetableOf,isWt,imaDecode,lengthAt,LOOP_ROOT,CUT_MAX,BANK_HDR,BANK_N,RATES,E_WT,WT_RATE"),
+           "noteName,noteFromName,cleanName,readWav,seekLink,notFound,keptOf,isFactory,readBank,build,sendBank,backupBank,factoryOf,makeRoom,pack7,unpack7,crc32,parseHeader,wavetableOf,isWt,imaDecode,lengthAt,LOOP_ROOT,CUT_MAX,BANK_HDR,BANK_N,BANK_MAX_DATA,sampleBytes,RATES,E_WT,WT_RATE"),
+    module("library", inline("lib/library.js"),exported("lib/library.js")),
+    module("{crates}",inline("lib/crates.js"),"crates"),
     module("wire", inline("lib/device.js"), exported("lib/device.js")),
     module("{projectEditor}", "const device=wire;\n"+inline("lib/editor.js"), "projectEditor"),
     module("{WaveView}", "const {envelope}=dsp;\n"+inline("lib/waveform.js"),"WaveView"),

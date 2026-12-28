@@ -2,7 +2,7 @@
 
 ## Web Studio
 
-Der aktuelle Web-Companion liegt in [docs/app](docs/app/index.html). Die [Travel Edition](docs/app/travel.html) enthält die gleiche App mit allen 76 Sounds in einer Datei. Die ältere Web-App unter `web/` bleibt separat.
+Der aktuelle Web-Companion liegt in [docs/app](docs/app/index.html). Die [Travel Edition](docs/app/travel.html) enthält die gleiche App mit 400 ausgewählten Sounds in einer Datei. Die ältere Web-App unter `web/` bleibt separat.
 
 - **Play** folgt dem FM-1 oder spielt App-Samples. Unter **Progression** kannst du Akkorde und Bassnoten bearbeiten und mit dem Transport spielen.
 - **Sample** nimmt auf, schneidet und passt Sounds ans Projekt an. **Samples → My packs** zeigt eigene Sounds und ihre Pad-Zuordnung.
@@ -23,7 +23,7 @@ Im Branch `ios` liegt die SwiftUI-App für iOS 17 und neuer. **[Loom8.xcodeproj]
 
 **Sampler** · Leeres Pad zum Aufnehmen halten. Vier Banken bieten 64 Pads. **Skip Back** holt abgeschlossene Takte zurück, **Freeze** nimmt ab der nächsten Eins auf. **Perform** bearbeitet den App-Mix und speichert ihn per Resampling auf einem neuen Pad. [Sampling mit dem FM-1](docs/IPHONE.md#fm-1-samplen-und-spuren-freimachen)
 
-**Samples** · In **Sampler → Samples** warten 76 offline verfügbare Clips. Tippe auf eine Zeile zum Vorhören und auf den Stern zum Merken. **Auf Pad** lädt eine Kopie auf das angezeigte freie Pad. **Chop** legt einen Take an und öffnet ihn mit editierbaren Schnittmarken. Die zehn Breaks mit BPM-Angabe laden im Loop-Modus mit Tempo-Sync. Starte sie per Pad oder Step. Die drei freien Breaks spielen als One-Shots.
+**Samples** · In **Sample → Samples** gibt es 1.500 Sounds in 27 Packs, darunter 400 Vocal- und Beatbox-Clips. 150 Essentials werden im unterstützten Browser offline gespeichert. Weitere Packs findest du unter **Discover**. Tippe auf eine Zeile zum Vorhören und auf den Stern zum Merken. **To pad** lädt eine Kopie auf das angezeigte freie Pad. **Chop** legt einen Take an und öffnet ihn mit editierbaren Schnittmarken. Die zehn Breaks mit BPM-Angabe laden im Loop-Modus mit Tempo-Sync. Starte sie per Pad oder Step. Die drei freien Breaks spielen als One-Shots.
 
 Die 30 [Originalquellen im Katalog](iOS/Crates.bundle/index.json) sind bei Freesound als [CC0](https://creativecommons.org/publicdomain/zero/1.0/) gekennzeichnet. Die Clips stammen aus den HQ-MP3-Vorschauen, geschnitten und pegelangepasst als Mono-WAV mit 32 kHz. Im Browser führt der Name neben dem ausgewählten Sound zur Quelle. Die Lizenzangabe bezieht sich auf die Aufnahmen. Persönlichkeitsrechte können unabhängig davon gelten.
 
