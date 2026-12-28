@@ -317,3 +317,103 @@ body:has(.sampleDeck)>#notice{inset:max(8px,env(safe-area-inset-top)) 12px auto;
  #shell:has(.sampleDeck) #transport button{min-height:36px;padding-block:4px}
  #shell:has(.sampleDeck) #transport .dots{display:none}
 }
+
+/* Arrange */
+.arrangeNav{gap:5px}
+.arrangeNav button,.beatDesk button,.beatDesk select{padding:5px;font-size:13px;min-height:37px}
+.arrangeNav button{flex:auto}
+.beatDesk{height:100%;display:grid;grid-template-rows:auto auto minmax(130px,1fr) auto minmax(175px,1.22fr) auto;gap:8px;grid-template-columns:minmax(0,1fr)}
+.beatRows{overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.beatRow{background:var(--panel);border-radius:10px;padding:4px 6px;grid-template-columns:29% repeat(16,minmax(0,1fr));gap:3px;align-items:center}
+.beatRow+.beatRow{margin-top:4px}
+.beatRow.selected{box-shadow:inset 0 0 0 1.5px var(--tone);background:color-mix(in srgb,var(--tone) 9%,var(--panel))}
+.beatRow [data-track]{text-align:left;background:none;padding:0 2px;font-size:12px;min-height:33px;touch-action:pan-y}
+.beatRow [data-track] span{font:11px ui-monospace,monospace;color:var(--tone)}
+.beatRow button.step{height:20px;min-height:0;padding:0;border-radius:4px;touch-action:pan-y}
+.beatRow button.step:nth-child(4n+2){border-left:0;margin-left:3px}
+.beatRow button:nth-last-child(-n+2),.beatBar .matrixToggle{display:none}
+.beatDesk .step.on{background:var(--tone);color:#161616}
+.beatDesk .step.now{outline-color:var(--ink)}
+.beatDesk .step.lock{box-shadow:inset 0 -4px 0 #16161688}
+.beatTools,.beatBar{touch-action:pan-y}
+.beatTools button:first-child{text-align:left;color:var(--tone);font-size:15px;background:none}
+.beatBar select:first-child{flex:1.28}
+.beatKeys{grid-template-rows:repeat(4,1fr);gap:6px}
+.beatKeys button{font-size:16px;min-height:0}
+.beatKeys [data-do=samples]{grid-area:1/1/-1/-1}
+.beatBottom{gap:4px}
+.beatBottom button{flex:auto}
+.beatBottom button:last-child{min-width:32px}
+.sceneGrid{--cols:2}
+.sceneCard{position:relative;text-align:left;background:var(--panel);border-left:4px solid var(--tone);overflow:hidden;padding:10px}
+.sceneCard.current,.songPart.activePart{box-shadow:inset 0 0 0 2px var(--tone)}
+.sceneCard.current:after{content:'';position:absolute;bottom:0;left:0;height:5px;background:var(--tone);width:var(--progress,0%)}
+.scenePreview{display:grid;gap:2px;margin:9px 0}
+.scenePreview div{display:flex;gap:2px}
+.scenePreview i{flex:1;height:5px;border-radius:1px;background:var(--in)}
+.scenePreview .hit{background:var(--tone)}
+.sceneCard.queued{outline:2px dashed var(--tone);outline-offset:-3px}
+@media(prefers-reduced-motion:no-preference){.sceneCard.queued{animation:waiting .55s infinite alternate}}
+@keyframes waiting{to{opacity:.55}}
+.timeline{display:flex;position:relative;overflow:hidden;border-radius:10px;background:var(--panel)}
+.timeline button{color:#161616;padding:0;font-size:12px;min-width:0;border-radius:0;box-shadow:inset -1px 0 var(--bg)}
+#songHead{position:absolute;background:white;box-shadow:0 0 3px #111;top:0;bottom:0;width:3px;pointer-events:none}
+.songPart{padding:5px;background:var(--panel);border-left:4px solid var(--tone);border-radius:12px;gap:4px}
+.songPart .grow{text-align:left;color:var(--tone);background:none}
+.songPart .grab,.songPart .sizePart{touch-action:none}
+.songPart .grab{font-size:18px;padding:0;min-width:36px}
+.dropPart{outline:2px solid var(--g)}
+#main:has(.arrangeNav) #curve{height:clamp(150px,29dvh,350px)}
+@media(max-width:380px){
+ .arrangeNav button,.beatBar select,.beatBottom button{padding-inline:3px;font-size:12px}
+ .beatRow [data-track] span{display:none}
+}
+@media(orientation:portrait) and (max-height:750px){
+ .beatDesk{gap:4px;grid-template-rows:auto auto minmax(108px,1fr) auto minmax(154px,1.2fr) auto}
+ .beatDesk button:not(.step),.beatDesk select{min-height:32px}
+ .beatRow{padding-block:1px}
+ .beatKeys{gap:4px}
+ #shell:has(.beatDesk){gap:4px}
+ #shell:has(.beatDesk) #transport .dots{display:none}
+ #shell:has(.beatDesk) #transport{padding-block:4px}
+}
+@media(min-width:650px){.sceneGrid{--cols:4}}
+@media(orientation:landscape) and (max-height:540px){
+ .beatDesk{grid-template-columns:1fr 1fr;grid-template-rows:auto minmax(88px,1fr) auto;gap:5px 10px}
+ .beatDesk .beatRows{grid-area:2/1/3/-1}
+ .beatDesk .beatKeys{display:none}
+ .beatBar .matrixToggle,.beatRow button:nth-last-child(-n+2){display:block}
+ .beatRow{grid-template-columns:18% repeat(16,minmax(0,1fr)) 33px 33px;padding:3px 4px}
+ .beatRow button.step{height:35px;touch-action:none}
+ .beatDesk button,.beatBar select{min-height:33px;padding:3px;font-size:12px}
+ .matrixFull #shell>header,.matrixFull #project,.matrixFull nav,.matrixFull .arrangeNav{display:none}
+ .matrixFull #shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);padding-inline:var(--cam-l) var(--cam-r)}
+ .matrixFull #shell #main{padding:0}
+ .matrixFull #shell #transport{grid-column:1;margin:0}
+ .matrixFull .beatBar{grid-column:1/-1}
+}
+.beatTools button:not(:first-child){min-width:44px}
+.beatBar button{min-width:36px}
+.beatBar select{flex:1 1 0}
+.beatBar select:first-child{flex:1.25 1 0}
+.beatRow [data-do^="mute:"]{border:0!important}
+.beatRow [data-track].flash{background:var(--tone)!important}
+.beatRow [data-track].flash span{color:#151515}
+#draftGrid{max-height:34dvh;overflow:auto}
+.draftLine{display:grid;grid-template-columns:30px repeat(16,minmax(0,1fr));gap:4px;padding-block:4px}
+.draftLine i{background:var(--in);border-radius:3px}
+.draftLine .hit{background:var(--tone)}
+body:has(.beatDesk)>#notice{inset:max(8px,env(safe-area-inset-top)) 12px auto;width:fit-content;padding:9px 14px;font-size:13px}
+@media(orientation:landscape) and (max-height:540px){
+ .beatDesk .arrangeNav,.beatBar{gap:3px}
+ .beatDesk .arrangeNav button,.beatBar select{font-size:11px}
+ .beatDesk .beatBar button{min-width:32px}
+ .beatRow [data-track]{touch-action:pan-y}
+}
+@media(orientation:portrait) and (max-height:635px){
+ .beatDesk{grid-template-rows:auto auto minmax(68px,1fr) auto minmax(146px,1.9fr) auto}
+ .beatBottom button{font-size:11px}
+}
+#sheet:has([data-set="lock.pitch"]),#sheet:has(#draftGrid),#sheet:has([data-do="resetScene"]),#sheet:has([data-do^="copyPart:"]){height:auto;max-height:92dvh}
+#sheet:has([data-set="lock.pitch"]) #body>button{width:48%}
+#sheet:has([data-set="lock.pitch"]) [data-do=testStep]{background:var(--g);color:var(--bg)}

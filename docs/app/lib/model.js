@@ -97,3 +97,32 @@ export function midiChannel(tracks,id){
  if(tracks.some(t=>t.id!==id&&t.ch===ch))return null;
  return ch
 }
+
+// Make a detached draft. Timing changes stay local to the new pattern.
+export function vary(s,kind,strength,selected){
+ const source=s.pattern,length=s.length;
+ const cycles=s.pads.map(p=>p.cycles[source]);
+ const rows=s.pads.map((p,i)=>{
+  const row=structuredClone(p.steps[source]),n=cycles[i]||length;
+  if(!strength||kind==='Duplicate')return row;
+  if(kind==='Fill'&&i===selected&&p.take){
+   const count=Math.ceil(4*strength);
+   for(let j=1;j<=count;j++)row[(length-j)%n]??={velocity:Math.round(85+j*6)};
+  }
+  const rotate=Math.round(strength*8)%n;
+  const keys=Object.keys(row).map(Number).filter(k=>k<n);
+  const original=kind==='Rotate'?{...row}:null;
+  if(original)for(const k of keys)delete row[k];
+  for(const k of keys){
+   const lock=row[k];
+   if(original)row[(k+rotate)%n]=original[k];
+   if(kind==='Simplify'&&k%4&&Math.random()<strength)delete row[k];
+   if(kind==='Humanize'||kind==='Swing'&&k%2){
+    const shift=kind==='Swing'?35:(Math.random()-.5)*36;
+    lock.micro=Math.max(-45,Math.min(45,(lock.micro||0)+Math.round(shift*strength)))
+   }
+  }
+  return row
+ });
+ return {kind,source,length,cycles,rows}
+}

@@ -54,3 +54,14 @@ test('repeating a ninth preserves its extension and a fresh octave starts indepe
  assert.deepEqual(m.smoothNotes(higher,[],undefined),higher);
  assert.deepEqual(m.smoothNotes([53,57,60],[48,52,55],48),[48,53,57])
 });
+test('variation respects independent cycles, inactive steps and source locks',()=>{
+ const s=project(),p=s.pads[0];
+ p.take=1;p.cycles[3]=5;p.steps[3][4]={velocity:82};
+ const draft=m.vary(s,'Rotate',.125,0);
+ assert.equal(draft.rows[0][0].velocity,82);
+ assert.equal(draft.rows[0][12].pitch,5);
+ draft.rows[0][0].velocity=52;
+ assert.equal(p.steps[3][4].velocity,82);
+ assert.deepEqual(Object.keys(p.steps[3]),['4','12']);
+ assert.ok(Object.keys(m.vary(s,'Fill',1,0).rows[0]).length>2)
+});

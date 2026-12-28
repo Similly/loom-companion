@@ -136,3 +136,12 @@ test('recording ends at 120 seconds even across a block boundary, Freeze never r
  assert.equal(events.filter(m=>m.x).length,1);
  assert.ok(events.some(m=>m.error?.includes('Freeze')))
 });
+test('jump starts on the selected song part and Once ends without cueing the first part',()=>{
+ const {engine:e,events,render}=setup();
+ e.msg({op:'plan',items:[{scene:2,pattern:0,bars:1},{scene:3,pattern:0,bars:1}],first:1,once:true});
+ e.msg({op:'play'});render(16128);
+ assert.deepEqual(events.filter(x=>x.launch).map(x=>x.launch.scene),[3]);
+ assert.ok(events.some(x=>x.planEnded));
+ assert.equal(e.seq,false);
+ assert.equal(events.some(x=>x.nextScene!=null),false)
+});

@@ -26,9 +26,12 @@ export class Engine {
     break;
    case 'up':for(const v of this.voices)if(v.id===m.id&&(v.gate||v.key!=null))v.release=0;break;
    case 'harmony':if(this.s)this.s.shift=m.shift;break;
-   case 'cancelCue':if(this.cue?.anticipated||this.cue?.followed)this.cue=null;break;
+   case 'cancelCue':if(m.all||this.cue?.anticipated||this.cue?.followed)this.cue=null;break;
    case 'cue':this.cue=m;if(!this.seq||m.now)this.launch(this.pos);break;
-   case 'plan':this.plan=m.items;this.cursor=0;this.next=this.seq?Math.ceil(this.pos/16)*16:0;this.cue=null;break;
+   case 'plan':
+    this.plan=m.items;this.planStart=m.first||0;this.cursor=this.planStart;this.once=!!m.once;
+    this.next=this.seq?Math.ceil(this.pos/16)*16:0;this.cue=null;break;
+   case 'planLoop':this.once=m.once;break;
    case 'project':
     // Keep the sample clock monotonic but isolate look-back and effect tails.
     this.reset=this.frame;this.bars=[];this.rec=null;this.peak=0;
@@ -55,7 +58,7 @@ export class Engine {
   this.voices=this.voices.filter(v=>!v.seq);this.pos=0;this.delay=0;this.seq=false;
   this.external=false;this.bars=[];this.pending=[];this.cue=null;
   // MIDI Continue resumes the same song part and pattern phase. Start resets both.
-  if(!pause)this.origin=this.cursor=this.next=0;
+  if(!pause){this.origin=this.next=0;this.cursor=this.planStart||0}
   if(this.rec?.bars){this.rec=null;this.send({error:'Freeze canceled · Transport stopped'})}
   this.send({pos:-1});
  }
@@ -90,8 +93,16 @@ export class Engine {
  step(){
   const s=this.s,tick=this.pos++,bar=tick%16===0;
   if(bar&&this.plan?.length&&tick>=this.next){
-   this.cue=this.plan[this.cursor%this.plan.length];this.cursor=(this.cursor+1)%this.plan.length;
-   this.next=tick+16*this.cue.bars;
+   if(this.once&&this.cursor===this.plan.length){
+    this.plan=[];this.send({planEnded:true,external:this.external});
+    if(!this.external){this.stop();return}
+    this.gate=0;this.pending=[];this.voices=this.voices.filter(v=>!v.seq);
+    this.origin=tick
+   }else{
+    this.cue=this.plan[this.cursor%this.plan.length];
+    this.cursor=this.cursor%this.plan.length+1;this.planStart=0;
+    this.next=tick+16*this.cue.bars;
+   }
   }
   if(bar&&this.cue)this.launch(tick);
   const local=tick-this.origin,pos=((local%s.length)+s.length)%s.length;
@@ -116,7 +127,8 @@ export class Engine {
    // Negative offsets belong to the preceding audio block.
    if(next&&shift(next,(k+1)%n)<0&&!(tick%16===15&&(this.cue||this.plan?.length&&tick+1===this.next)))this.schedule(i,next,1+shift(next,(k+1)%n),span);
   }
-  const nextScene=this.plan?.length&&tick===this.next-8?this.plan[this.cursor].scene:null;
+  const canCue=this.plan?.length&&(!this.once||this.cursor<this.plan.length);
+  const nextScene=canCue&&tick===this.next-8?this.plan[this.cursor%this.plan.length].scene:null;
   this.send({pos,tick,local,nextScene,gate:this.gate,left:this.rec?.left});
  }
  notifyLoops(){

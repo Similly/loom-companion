@@ -152,7 +152,13 @@ const report=safe(async m=>{
   if(tab===1&&i===slot()&&clipWave?.canvas.isConnected)clipWave.setHead(at);
   return
  }
- if(m.launch){land(m.launch);return}
+ if(m.planEnded){
+  stopPlan();
+  if(!m.external)halt();
+  else{gate=0;tell('Song finished · FM-1 clock running')}
+  render();return
+ }
+ if(m.launch){land(m.launch,m.tick);return}
  if(m.loops){activeLoops=new Set(m.loops);return}
  if(m.error){recording=null;tell(m.error);render();return}
  if(m.x){
@@ -176,8 +182,9 @@ const report=safe(async m=>{
   if(m.gate!=null&&m.gate!==gate){gate=m.gate;transport()}
   if(m.left&&$('#recTime'))$('#recTime').textContent=m.left+' bars left';
   for(const el of $$('.now,.lit'))el.classList.remove('now','lit');
+  beatProgress();
   if(pos<0)return;
-  for(const el of $$(`[data-step="${pos}"]`))el.classList.add('now');
+  if(tab!==2)for(const el of $$(`[data-step="${pos}"]`))el.classList.add('now');
   $('.dots')?.children[pos%16]?.classList.add('lit');
   if(gate===1)s.pads.forEach((p,i)=>{if(p.steps[s.pattern][m.local%(p.cycles[s.pattern]||s.length)]&&!p.mute)flash(i)});
   if(s.repeat&&pos%s.repeat===0&&track()?.engine===8)for(const h of held.values())h.repeat?.()
@@ -234,7 +241,7 @@ function recordStatus(){
 }
 function ext(){return !!hw.link&&s.follow}
 function halt(pause=false){
- stopProgression();stopMacros();anticipated=-1;post('cancelCue');queued=null;
+ stopProgression();stopMacros();anticipated=-1;post('cancelCue',{all:true});queued=queuedScene=null;
  if(live){live=false;save();for(const el of $$('[data-do="live"]')){el.textContent='● Pad REC';el.classList.remove('on')}}
  if(pendingPreview)stopPreview();
  if(recording?.bars&&!recording.saving){recording=null;recordStatus()}
@@ -607,7 +614,7 @@ const widePlay=()=>landscape.matches&&tab===0&&layout()!=='Pads';
 const focused=()=>widePlay()?!showStudio:full;
 landscape.addEventListener('change',()=>{
  cameraEdges();showStudio=false;
- if(tab===0){release();main.scrollTop=0;render()}
+ if(tab===0||tab===2){matrixFull=false;release();main.scrollTop=0;render()}
 });
 function play(){
  const t=track(),layoutName=layout(),title=!s.target?'iPhone · Samples':direct()?'FM-1 · COND':t?'T'+t.id+' · '+engines[t.engine]:'FM-1 · '+(s.target===16?'Active':'T'+s.target);
@@ -647,23 +654,195 @@ function play(){
    <div class="grid degrees" style="--wide-cols:${Math.ceil((cnt+1)/(cnt>8?3:2))}">${list(cnt,i=>`<button class="chord" data-chord="${i}"><small>${['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][i]}</small>${voice(i,'Basic').label}</button>`)}${btn('hold','Hold',hold?'on':'')}</div></div><div class="hint">Hold a chord and drag the wheel with a second finger.</div>`
   }
  }
- if(layered()&&(layoutName==='Pads'||!landscape.matches))html+=`<div class="row">${btn('assign',label(slot())+' · '+padName(slot())+' ⌄','grow ell','id="choice"')}${btn('edit','Chop','orange')}${s.target?btn('samples','Samples','orange'):''}${btn('tab:2','Steps','orange')}</div>`;
+ if(layered()&&(layoutName==='Pads'||!landscape.matches))html+=`<div class="row">${btn('assign',label(slot())+' · '+padName(slot())+' ⌄','grow ell','id="choice"')}${btn('edit','Chop','orange')}${s.target?btn('samples','Samples','orange'):''}${btn('openSteps','Steps','orange')}</div>`;
  if(!focused()&&!widePlay())html+='<div class="row">'+btn('progression','Progression','grow')+(layered()?btn('live',live?'● Armed':'● Pad REC',live?'on':'orange'):btn(cond?'cond':'instruments','Routing','orange'))+'</div>';
  return html
 }
+let matrixFull=false, followBar=false;
 function seq(){
- const start=bar*16;
- const lines=s.pads.slice(s.bank*16,s.bank*16+16).map((p,i)=>{
-  const idx=s.bank*16+i;
+ const start=bar*16, chosen=take(slot());
+ const lines=s.pads.slice(s.bank*16,s.bank*16+16).map((p,j)=>{
   if(!p.take)return '';
-  return `<div class="line"><button class="${slot()===idx?'mint':''}" data-track="${idx}" data-do="track:${idx}">${padName(idx)}</button>${list(16,j=>stepCell(idx,j+start,false))}</div>`
+  const i=s.bank*16+j;
+  const name=p.slice==null?padName(i):'Slice '+(p.slice+1);
+  const title='<span>'+label(i)+'</span> '+name;
+  return `<div class="line beatRow ${slot()===i?'selected':''}" style="--tone:${colors[j%4]}">
+    ${btn('track:'+i,title,'ell','data-track="'+i+'"')}
+    ${list(16,k=>stepCell(i,k+start,false))}
+    ${btn('mute:'+i,'M',p.mute?'on':'','aria-label="Mute '+label(i)+'"')}
+    ${btn('solo:'+i,'S',solos.includes(i)?'mint':'','aria-label="Solo '+label(i)+'"')}
+   </div>`
  }).join('');
- const chosen=take(slot());
- return `${arrangeNav()}<div class="row">${choose('patternPick',patterns(),queued??s.pattern)}${choose('length',nums(1,16).map(([v])=>[16*v,16*v+' steps']),s.length)}${btn('copy','Copy')}${btn('moreSteps','•••')}</div>${banks()}
- <div class="row">${choose('page',nums(0,s.length/16-1,n=>'Bar '+(n+1)),bar)}${btn('undo','↶')}${btn('redo','↷')}${btn('roll','Roll')}${btn('fill','Fill / clear')}</div>
- <div class="stack">${lines||btn('samples','Add samples','primary')}</div>
- ${chosen?`<div class="row">${btn('assign',label(slot())+' · '+padName(slot()),'ell orange')}${btn('sound','Sound')}${btn('edit','Chop')}</div>
- <div class="grid">${list(16,i=>stepCell(slot(),start+i,true))}</div><div class="hint">Tap to toggle · Hold for step sound</div>`:''}`
+ const pages=nums(0,s.length/16-1,n=>'Bar '+(n+1)+' / '+s.length/16);
+ return `<section class="beatDesk">
+ ${arrangeNav()}
+ <div class="row beatBar">
+  ${choose('patternPick',patterns(),queued??s.pattern,'Pattern')}
+  ${choose('page',pages,bar,'Bar')}
+  ${choose('beatBank',Array.from(letters,(v,j)=>[j,'Bank '+v]),s.bank,'Bank')}
+  ${btn('moreSteps','•••','','aria-label="Pattern options"')}
+  ${btn('matrixFull',matrixFull?'↙':'⛶','matrixToggle','aria-label="Toggle full screen"')}
+ </div>
+ <div class="beatRows">${lines||btn('samples','+ Add samples','primary')}</div>
+ <div class="row beatTools" style="--tone:${colors[s.sel%4]}">
+  ${btn('trackMenu',label(slot())+' · '+padName(slot())+' ⌄','grow ell')}
+  ${chosen?btn('roll','Roll')+btn('fill','Fill'):btn('assign','Assign')}
+  ${s.length>16?btn('followBar','Follow',followBar?'mint':''):''}
+ </div>
+ <div class="grid beatKeys" style="--tone:${colors[s.sel%4]}">${chosen?list(16,k=>stepCell(slot(),start+k,true)):btn('samples','Choose a sound','orange')}</div>
+ <div class="row beatBottom">${btn('undo','↶ Undo')}${btn('redo','↷ Redo')}${btn('newScene','+ Scene')}${btn('variation','+ Variation','orange')}${btn('variations','⌄','orange','aria-label="Variation tools"')}</div>
+ </section>`
+}
+function trackMenu(){
+ const i=slot();
+ open(label(i)+' · '+padName(i),'<div class="grid" style="--cols:2">'+
+ btn('mute:'+i,'Mute',pad().mute?'on':'')+btn('solo:'+i,'Solo',solos.includes(i)?'mint':'')+
+ btn('sound','Sound')+btn('edit','Chop')+btn('assign','Assign')+btn('samples','Library')+'</div>','trackMenu')
+}
+function stepGesture(e,h,el){
+ const i=+el.dataset.slot,first=+el.dataset.step,pattern=s.pattern;
+ const row=s.pads[i].steps[pattern],erase=!!row[first];
+ let last=first,drawing=false;
+ const timer=setTimeout(()=>{
+  if(!drawing&&s.pattern===pattern&&el.isConnected&&!sheet.open){
+   h.long=true;s.sel=i%16;editLock(first)
+  }
+ },440);
+ function paint(k){
+  if(erase)delete row[k];
+  else row[k]??={};
+  for(const key of main.querySelectorAll('[data-slot="'+i+'"][data-step="'+k+'"]')){
+   key.classList.toggle('on',!erase);
+   if(erase)key.classList.remove('lock');
+   key.setAttribute('aria-pressed',!erase)
+  }
+ }
+ h.move=ev=>{
+  if(h.long||pattern!==s.pattern)return;
+  if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)>7)clearTimeout(timer);
+  const cell=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('[data-step]');
+  if(!cell||+cell.dataset.slot!==i||cell.parentNode!==el.parentNode)return;
+  const k=+cell.dataset.step;
+  if(k===last)return;
+  if(!drawing){drawing=true;paint(first)}
+  if(el.parentNode.classList.contains('beatKeys')&&Math.floor(last/4)!==Math.floor(k/4)){
+   last=k;paint(k);sync();return
+  }
+  const stride=Math.sign(k-last);
+  while(last!==k){last+=stride;paint(last)}
+  sync()
+ };
+ h.end=cancel=>{
+  clearTimeout(timer);
+  if(h.long||pattern!==s.pattern||(!drawing&&(cancel||!el.isConnected)))return;
+  s.sel=i%16;
+  if(!drawing){paint(first);if(!erase)hit(i,'step')}
+  sync();save();
+  if(![...held.values()].some(other=>other.painting))render()
+ };
+ h.painting=true
+}
+function beatProgress(){
+ if(tab!==2)return;
+ const playSong=main.querySelector('[data-do="plan:Song"]');
+ if(playSong){
+  const title=planMode==='Song'&&running?(ext()?'End chain':'Stop song'):'▶ Play song';
+  if(playSong.textContent!==title)playSong.textContent=title
+ }
+ if(arrPage==='Steps'&&pos>=0){
+  if(followBar&&pos<s.length&&bar!==Math.floor(pos/16)&&!held.size&&!sheet.open){
+   bar=Math.floor(pos/16);render();return
+  }
+  for(const row of main.querySelectorAll('.beatRow,.beatKeys')){
+   const first=row.querySelector('[data-slot]');
+   if(!first)continue;
+   const cycle=s.pads[first.dataset.slot].cycles[s.pattern]||s.length;
+   row.querySelector('[data-step="'+(localStep%cycle)+'"]')?.classList.add('now')
+  }
+ }
+ const line=$('#laneHead');
+ if(line&&lane()){
+  line.style.display=pos<0?'none':'';
+  line.setAttribute('x',512*(tick%lane().values.length)/lane().values.length)
+ }
+ const scene=main.querySelector('.sceneCard.current');
+ const elapsed=Math.max(0,tick-(tick<launchTick?0:launchTick));
+ if(scene){
+  const duration=(s.song[partIndex]?.bars||s.scenes[s.scene].bars)*16;
+  scene.style.setProperty('--progress',pos<0?'0%':100*((elapsed%duration)+1)/duration+'%')
+ }
+ if(arrPage==='Song'){
+  const cursor=$('#songHead');
+  if(!cursor)return;
+  cursor.hidden=pos<0||planMode!=='Song'||partIndex<0;
+  if(!cursor.hidden){
+   const before=s.song.slice(0,partIndex).reduce((a,p)=>a+p.bars,0);
+   cursor.style.left=(before+elapsed/16)*100/songBars()+'%'
+  }
+ }
+}
+function variationMenu(){
+ open('Variation',`<div class="stack">
+ ${field('Style',choose('variationKind',['Duplicate','Humanize','Swing','Fill','Simplify','Rotate'],'Humanize'))}
+ ${range('intensity','Intensity %',50,0,100)}
+ <div id="draftGrid"></div><p id="variationHint"></p>
+ <div class="row">${btn('previewVariation','▶ Preview','grow')}${btn('stopPreview','■')}${btn('commitVariation','Create','primary grow')}</div>
+ </div>`,'variation');
+ prepareVariation()
+}
+let variation;
+function freePattern(){
+ for(let n=1;n<16;n++){
+  const i=(s.pattern+n)%16;
+  if(!s.pads.some(p=>p.cycles[i]||Object.keys(p.steps[i]).length)&&
+     !s.chain.includes(i)&&!s.scenes.some((c,j)=>c.pattern===i&&sceneUsed(j))&&i!==queued)return i
+ }
+}
+function prepareVariation(){
+ stopPreview();
+ const kind=body.querySelector('[data-set=variationKind]').value;
+ const strength=+body.querySelector('[data-set=intensity]').value/100;
+ variation=model.vary(s,kind,strength,slot());
+ const dest=freePattern();
+ const start=kind==='Fill'?s.length-16:bar*16;
+ const rows=variation.rows.flatMap((row,i)=>{
+  if(!s.pads[i].take)return [];
+  const n=variation.cycles[i]||s.length;
+  return ['<div class="draftLine" style="--tone:'+colors[i%4]+'"><small>'+label(i)+'</small>'+
+   list(16,k=>'<i class="'+(row[(start+k)%n]?'hit':'')+'"></i>')+'</div>']
+ });
+ $('#draftGrid').innerHTML=rows.join('');
+ $('#variationHint').textContent=(kind==='Fill'?'Last beat · '+label(slot()):'All pads')+' · '+(dest==null?'No free pattern':'P'+(s.pattern+1)+' → P'+(dest+1));
+ body.querySelector('[data-do=commitVariation]').disabled=dest==null
+}
+function createVariation(draft){
+ const dest=freePattern();
+ if(dest==null)return tell('No free pattern');
+ if(draft.source!==s.pattern||draft.length!==s.length)return tell('Pattern changed · reopen variations');
+ if(sheet.open)close();
+ s.lengths[dest]=draft.length;
+ s.pads.forEach((p,i)=>{p.steps[dest]=draft.rows[i];p.cycles[dest]=draft.cycles[i]});
+ sync();save();cuePattern(dest)
+}
+function previewVariation(){
+ if(variation.source!==s.pattern)return tell('Pattern changed · reopen variations');
+ const rate=24000,tempo=bpm||s.tempo;
+ const engine=new Engine(rate,()=>{});
+ const start=variation.kind==='Fill'?variation.length-16:bar*16;
+ const pads=s.pads.map((p,i)=>{
+  const t=take(i);
+  if(!t)return p;
+  const [a,end]=bounds(t,p.slice);
+  engine.msg({op:'sample',id:t.id,x:t.samples});
+  return {...p,a,n:end-a,rate:t.sr,steps:[variation.rows[i]],cycles:[variation.cycles[i]]}
+ });
+ engine.msg({op:'state',s:{pads,pattern:0,length:variation.length,swing:s.swing,tempo,master:s.master,solos,shift:Array(64).fill(0)}});
+ engine.msg({op:'play'});engine.pos=start;
+ const samples=new Float32Array(Math.round(rate*240/tempo));
+ const right=new Float32Array(samples.length);
+ engine.process([], [samples,right]);
+ for(let i=0;i<samples.length;i++)samples[i]=(samples[i]+right[i])/2;
+ listen({samples,sr:rate,start:0,end:samples.length},null,true)
 }
 function stepCell(i,k,large){
  const lock=s.pads[i].steps[s.pattern][k];
@@ -672,9 +851,9 @@ function stepCell(i,k,large){
 let lockStep,lockRow,lockSlot;
 function editLock(k){
  lockStep=k;lockSlot=slot();lockRow=pad().steps[s.pattern];const lock=lockRow[k]??={};
- open('Step '+(k+1),`${range('lock.pitch','Pitch',lock.pitch??0,-24,24)}${range('lock.velocity','Velocity',lock.velocity??127,1,127)}${range('lock.cutoff','Cutoff',lock.cutoff??pad().cutoff,0,1,.01)}
+ open(label(slot())+' · Step '+(k+1),`${range('lock.pitch','Pitch',lock.pitch??0,-24,24)}${range('lock.velocity','Velocity',lock.velocity??127,1,127)}${range('lock.cutoff','Cutoff',lock.cutoff??pad().cutoff,0,1,.01)}
  ${range('lock.chance','Probability %',lock.chance??100,0,100)}${range('lock.micro','Timing %',lock.micro??0,-45,45)}${range('lock.repeat','Ratchets',lock.repeat??1,1,8)}
- ${btn('testStep','Preview')} ${btn('clearLock','Clear step settings')}`,'lock');change()
+ ${btn('testStep','Preview')} ${btn('clearLock','Reset')}`,'lock');change()
 }
 function sound(){
  if(!take(slot()))return assignMenu();
@@ -715,16 +894,22 @@ function perform(){
  <p>Hold an effect or drag the XY pad. Resample records the processed app mix to a free pad.</p>`
 }
 function render(){
+ const scroll=$('.beatRows')?.scrollTop||0;
+ document.body.classList.toggle('matrixFull',matrixFull&&tab===2&&arrPage==='Steps'&&landscape.matches);
  document.documentElement.classList.toggle('light',s.theme==='Light'||s.theme==='System'&&matchMedia('(prefers-color-scheme:light)').matches);
  document.body.classList.toggle('full',focused()&&tab===0);
  $('nav').innerHTML=[0,1,2,4,3].map(i=>btn('tab:'+i,`<svg viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${tabs[i]}`,tab===i?'active':'')).join('');
  main.classList.toggle('melodic',tab===0&&layout()!=='Pads');
  transport();statusLine();main.innerHTML=[play,sampler,arrange,perform,mix][tab]();
  mountClip();
+ if(tab===2){
+  if($('.beatRows'))$('.beatRows').scrollTop=scroll;
+  beatProgress()
+ }
  if(widePlay()&&$('.readout'))main.append($('.readout'));
  recordStatus()
 }
-function go(k){release(true);if(k===2&&tab!==2)arrPage="Steps";tab=k;full=false;showStudio=false;moving=false;from=null;bar=Math.min(bar,s.length/16-1);main.scrollTop=0;render()}
+function go(k){release(true);matrixFull=false;tab=k;full=false;showStudio=false;moving=false;from=null;bar=Math.min(bar,s.length/16-1);main.scrollTop=0;render()}
 function select(i){
  const changed=slot()!==i;
  s.sel=i%16;
@@ -1145,11 +1330,7 @@ function pointer(e){
  el.setPointerCapture?.(id);
  const ready=audio();
  const when=fn=>{if(node&&ctx.state==='running')fn();else ready.then(safe(()=>{if(held.get(id)===h)fn()})).catch(e=>tell(e.message))};
- if(d.step!=null){
-  const k=+d.step,i=+d.slot,pattern=s.pattern;
-  const timer=setTimeout(()=>{if(held.get(id)===h&&s.pattern===pattern){h.long=true;s.sel=i%16;editLock(k)}},440);
-  h.end=cancel=>{clearTimeout(timer);if(h.long||cancel||s.pattern!==pattern)return;s.sel=i%16;const steps=pad().steps[s.pattern];if(steps[k])delete steps[k];else{steps[k]={};hit(i,'step')};change()};return
- }
+ if(d.step!=null)return stepGesture(e,h,el);
  if(d.pad!=null){
   const i=+d.pad,remote=tab===0&&!!s.target;
   if(moving&&!remote){h.end=cancel=>{if(!cancel)movePad(i)};return}
@@ -1196,6 +1377,37 @@ function pointer(e){
   when(()=>h.move(e));h.end=()=>post('fx',fxLatch||{})
  }
 }
+main.addEventListener('pointerdown',e=>{
+ if(tab!==2||arrPage!=='Steps'||e.button!==0)return;
+ const el=e.target.closest('[data-track],[data-do="variation"],.beatBar,.beatTools');
+ if(el)el.played=false;
+ if(!el)return;
+ const track=el.dataset.track;
+ const timer=setTimeout(()=>{
+  if(!el.isConnected||track==null&&el.dataset.do!=='variation')return;
+  el.played=true;
+  if(track!=null){select(+track);render();trackMenu()}
+  else variationMenu()
+ },460);
+ const move=ev=>{
+  if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)>7)clearTimeout(timer)
+ };
+ const end=ev=>{
+  if(ev.pointerId!==e.pointerId)return;
+  clearTimeout(timer);
+  document.removeEventListener('pointermove',move);
+  document.removeEventListener('pointerup',end);
+  document.removeEventListener('pointercancel',end);
+  const dx=ev.clientX-e.clientX;
+  if(ev.type==='pointerup'&&el.isConnected&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(ev.clientY-e.clientY)){
+   followBar=false;bar=clamp(bar-Math.sign(dx),0,s.length/16-1);render()
+  }
+ };
+ document.addEventListener('pointermove',move);
+ document.addEventListener('pointerup',end);
+ document.addEventListener('pointercancel',end)
+});
+
 document.addEventListener('pointerdown',pointer);
 document.addEventListener('pointermove',e=>held.get(e.pointerId)?.move?.(e));
 for(const type of ['pointerup','pointercancel'])document.addEventListener(type,e=>{
@@ -1241,7 +1453,7 @@ function setValue(el,draw){
   if(['smooth','inversion','spread','sel','key','layout','scale','locked','layer','channel','inputBase','follow','length'].includes(k))release();
   if(k==='follow'){halt();bpm=0;s.follow=!!num}
   else s[k]=typeof s[k]==='number'?num:val;
-  if(k==='length'){s.lengths[s.pattern]=num;bar=0}
+  if(k==='length'){s.lengths[s.pattern]=num;bar=0;stopPlan();if(modal==='optionsSteps')close()}
   if(k==='bass')options()
  }
  change(draw)
@@ -1304,8 +1516,8 @@ document.addEventListener('click',safe(async e=>{
   case 'testStep':post('hit',{i:lockSlot,lock:lockRow[lockStep]});break;
   case 'clearLock':lockRow[lockStep]={};close();change();break;
   case 'mixPad':select(i);sound();break;
-  case 'mute':s.pads[i].mute=!s.pads[i].mute;change();break;
-  case 'solo':solos=solos.includes(i)?solos.filter(v=>v!==i):[...solos,i];change();break;
+  case 'mute':s.pads[i].mute=!s.pads[i].mute;change();if(modal==='trackMenu')trackMenu();break;
+  case 'solo':solos=solos.includes(i)?solos.filter(v=>v!==i):[...solos,i];change();if(modal==='trackMenu')trackMenu();break;
   case 'unmute':solos=[];s.pads.forEach(p=>p.mute=false);change();break;
   case 'sources':if(!recording)sources();else tell('Stop recording first');break;
   case 'enable':if(stream){disableInput();channel=0;post('source',{source,channel});sources()}else await enableInput();break;
@@ -1429,7 +1641,7 @@ function save(commit=true,immediate=false){
 async function flush(){save();await writes}
 function resetPlayback(){
  halt();bpm=0;release();post('panic');post('plan',{items:[]});post('gate',{value:1});
- gate=1;bar=0;solos=[];queued=null;armed=live=progressOn=false;planMode='';linkedScene=-1;
+ gate=1;bar=0;solos=[];queued=queuedScene=null;partIndex=-1;launchTick=0;followBar=matrixFull=allScenes=false;loopSong=true;armed=live=progressOn=false;planMode='';linkedScene=-1;
  fxLatch=null;activeLoops.clear();soundsUI.reset();markedTakes.clear();laneIndex=0;progIndex=macroIndex=0;mixPage='App';arrPage='Steps'
 }
 async function switchProject(data,audioData){
@@ -1526,25 +1738,61 @@ let activeLoops=new Set(),sceneEditIndex=0,arrPage='Steps',localStep=0,tick=-1,l
 const patterns=()=>nums(0,15,n=>'Pattern '+(n+1));
 const sceneNames=()=>s.scenes.map((x,i)=>[i,(i+1)+' · '+x.name]);
 const strip=(key,items,val)=>'<div class="strip">'+items.map(n=>btn(key+':'+n,n,n===val?'mint':'')).join('')+'</div>';
-const arrangeNav=()=>strip('arr',['Steps','Scenes','Song','Automation'],arrPage)+btn('deviceEdit','FM-1 project editor ↗','mint');
+const arrangeNav=()=>'<div class="row arrangeNav">'+['Steps','Scenes','Song','Automation'].map(page=>btn('arr:'+page,page,page===arrPage?'mint':'')).join('')+btn('deviceEdit','FM-1 ↗','orange','aria-label="FM-1 project editor"')+'</div>';
 function arrange(){return arrPage==='Steps'?seq():arrangeNav()+(arrPage==='Scenes'?scenes():arrPage==='Song'?song():automation())}
 function launcher(){
  return '<div class="grid launcher">'+s.scenes.map((c,i)=>btn('launch:'+i,'<b>'+(i+1)+'</b><small>'+esc(c.name)+'</small>',i===s.scene?'current':'','style="--tone:'+colors[c.color]+'"')).join('')+'</div>'
 }
+let allScenes=false,queuedScene=null,launchTick=0,partIndex=-1,loopSong=true;
+function sceneUsed(i){
+ const c=s.scenes[i];
+ return c.saved||c.mix||c.fx||c.name!=='Scene '+(i+1)||c.pattern!==i%16||c.color!==i%4||
+  c.bars!==4||!c.restart||s.song.some(p=>p.scene===i)||s.macros.some(m=>m.scene===i+1)
+}
+function scenePreview(c){
+ const rows=s.pads.filter(p=>p.take&&Object.keys(p.steps[c.pattern]).length).slice(0,4);
+ return '<div class="scenePreview">'+list(4,j=>{
+  const p=rows[j],buckets=new Set();
+  if(p){
+   const length=p.cycles[c.pattern]||s.lengths[c.pattern];
+   for(const step of Object.keys(p.steps[c.pattern]))buckets.add(Math.floor(step*16/length))
+  }
+  return '<div>'+list(16,k=>'<i class="'+(buckets.has(k)?'hit':'')+'"></i>')+'</div>'
+ })+'</div>'
+}
+function createScene(copy){
+ const available=(_,j)=>j!==s.scene&&j!==queuedScene&&!sceneUsed(j);
+ const empty=s.scenes.findIndex((c,j)=>available(c,j)&&!s.pads.some(p=>Object.keys(p.steps[c.pattern]).length));
+ const dest=empty<0?s.scenes.findIndex(available):empty;
+ if(dest<0)return tell('All 32 scenes are in use');
+ const c=copy?structuredClone(s.scenes[s.scene]):model.programs()[dest];
+ c.saved=true;
+ if(copy)c.name+=' copy';
+ else{c.pattern=s.pattern;c.bars=s.length/16}
+ stopPlan();s.scenes[dest]=c;arrPage='Scenes';change();
+ sceneEdit(dest)
+}
 function scenes(){
  const c=s.scenes[s.scene];
- return `${check('followScene','Follow FM-1 scenes',s.followScene)}${check('arm','Send MIDI to FM-1',armed)}
- <div class="panel stack"><div class="row"><b>S${s.scene+1} · ${esc(c.name)}</b>${btn('sceneEdit','Edit')}${btn('snapshot','Capture mix','orange')}</div>
- <small>Pattern ${c.pattern+1} · ${c.bars} bars · ${c.restart?'Restart':'Continue'} · ${c.mix?'Mix saved':'No mix'}</small></div>
- ${launcher()}<p>Capture stores the current app pattern, pad levels, mutes, transport loops and latched effect. Sending a scene can create it on the FM-1.</p>`
+ const cards=s.scenes.map((item,i)=>{
+  if(!allScenes&&i>3&&i!==s.scene&&i!==queuedScene&&!sceneUsed(i)&&!(i<16&&s.pads.some(p=>Object.keys(p.steps[item.pattern]).length)))return '';
+  const state=i===queuedScene?'queued':i===s.scene?'current':'';
+  return btn('launch:'+i,'<b class="ell">'+(i+1)+' · '+esc(item.name)+'</b>'+scenePreview(item)+
+   '<small>P'+(item.pattern+1)+' · '+item.bars+' bars'+(item.mix?' · Mix':'')+(state==='queued'?' · Next':'')+'</small>',
+   'sceneCard '+state,'style="--tone:'+colors[item.color]+'"')
+ }).join('');
+ return `<div class="row"><b class="ell grow">S${s.scene+1} · ${esc(c.name)}</b>${btn('sceneEdit','Edit')}${btn('duplicateScene','Duplicate')}${btn('snapshot','Capture mix','orange')}</div>
+ <div class="row">${btn('newScene','+ From P'+(s.pattern+1),'grow')}${btn('allScenes',allScenes?'Compact':'All 32')}${btn('arrMidi',armed?'MIDI on':'MIDI',armed?'on':'')}</div>
+ <div class="grid sceneGrid">${cards}</div>`
 }
-function sceneEdit(){
- const c=s.scenes[s.scene];sceneEditIndex=s.scene;
- open('Scene '+(s.scene+1),textField('scene.name','Name',c.name)+field('Pattern',choose('scene.pattern',patterns(),c.pattern))+field('Bars',choose('scene.bars',nums(1,64),c.bars))+field('Color',choose('scene.color',nums(0,3,n=>['Amber','Mint','Blue','Lilac'][n]),c.color))+check('scene.restart','Restart pattern',c.restart)+btn('clearMix','Forget mix snapshot'),'scene')
+function sceneEdit(index=s.scene){
+ const c=s.scenes[index];sceneEditIndex=index;
+ open('Scene '+(index+1),textField('scene.name','Name',c.name)+field('Pattern',choose('scene.pattern',patterns(),c.pattern))+field('Bars',choose('scene.bars',nums(1,64),c.bars))+field('Color',choose('scene.color',nums(0,3,n=>['Amber','Mint','Blue','Lilac'][n]),c.color))+check('scene.restart','Restart pattern',c.restart)+
+ '<div class="row wrap">'+btn('activateScene','Launch','mint')+btn('addEdited','+ To song')+btn('clearMix','Forget mix snapshot')+btn('resetScene','Reset scene','orange')+'</div>','scene')
 }
 function cuePattern(pattern){queueCue({pattern,restart:true})}
 function queueCue(c){
- planMode='';post('plan',{items:[]});queued=c.pattern;post('cue',c);if(running)tell('Next bar · P'+(c.pattern+1))
+ partIndex=-1;planMode='';post('plan',{items:[]});queued=c.pattern;queuedScene=c.scene??null;post('cue',c);if(running){render();tell('Next bar · P'+(c.pattern+1))}
 }
 function sceneCue(i){return {...s.scenes[i],scene:i}}
 function requestScene(i){
@@ -1565,29 +1813,104 @@ function receiveScene(i){
   planMode='';post('plan',{items:[]});post('cue',{...sceneCue(i),followed:true,now:justLanded,late:justLanded})
  }
 }
-function land(c){
+function land(c,at=tick){
+ queuedScene=null;launchTick=at;partIndex=c.index??-1;
  queued=null;s.pattern=c.pattern;s.length=s.lengths[s.pattern];bar=0;
  if(c.scene!=null){
   s.scene=c.scene;
   if(c.mix)c.mix.forEach(([mute,level,auto],i)=>Object.assign(s.pads[i],{mute,level,auto}));
   if(c.fx)fxLatch=c.fx.name?c.fx:null
  }
- if(!planMode)save(false);statusLine();if(tab===2&&arrPage!=='Automation'||tab===4&&mixPage==='App')render();if(modal==='launcher')showLauncher()
+ if(!planMode)save(false);
+ statusLine();
+ if(tab===2&&arrPage==='Song'&&planMode==='Song'){
+  main.querySelector('.activePart')?.classList.remove('activePart');
+  main.querySelector('[data-part="'+partIndex+'"]')?.classList.add('activePart')
+ }else if(tab===2&&arrPage!=='Automation'||tab===4&&mixPage==='App')render();
+ if(modal==='launcher')showLauncher()
 }
+const songBars=()=>s.song.reduce((a,x)=>a+x.bars,0);
 function song(){
- const total=s.song.reduce((a,x)=>a+x.bars,0);
- return `<div class="row"><h3>Song · ${total} bars</h3>${btn('plan:Song',planMode==='Song'?'Stop chain':'Loop song',planMode==='Song'?'on':'mint')}</div>
- ${check('arm','Cue FM-1 scenes',armed)}<p>For MIDI cues set SWITCH SCENES AT to next bar. Select the first scene before starting the FM-1.</p>
- ${s.song.map((x,i)=>`<div class="row panel">${choose('part.'+i,sceneNames(),x.scene)}${choose('duration.'+i,nums(1,64,n=>n+' bars'),x.bars)}${btn('upPart:'+i,'↑')}${btn('delPart:'+i,'×')}</div>`).join('')}
+ const total=songBars(),secs=Math.round(total*240/(bpm||s.tempo));
+ const timeline=s.song.map((x,i)=>{
+  const c=s.scenes[x.scene];
+  return btn('jump:'+i,esc(c.name),'ell','style="flex:'+x.bars+';background:'+colors[c.color]+'" aria-label="Jump to part '+(i+1)+'"')
+ }).join('');
+ const rows=s.song.map((x,i)=>{
+  const c=s.scenes[x.scene];
+  return `<div class="songPart row ${planMode==='Song'&&i===partIndex?'activePart':''}" style="--tone:${colors[c.color]}" data-part="${i}">
+   <button class="grab" data-grab="${i}" aria-label="Move part ${i+1}">≡</button>
+   ${btn('jump:'+i,'▶ '+(i+1)+' · '+esc(c.name),'grow ell')}
+   <button class="sizePart" data-size="${i}" data-do="partMenu:${i}" aria-label="Length of part ${i+1}">${x.bars} bars ↔</button>
+   ${btn('partMenu:'+i,'•••','','aria-label="Edit part '+(i+1)+'"')}
+  </div>`
+ }).join('');
+ return `<div class="row"><h3>Song · ${total} bars</h3><b>${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}</b>${btn('arrMidi',armed?'MIDI on':'MIDI',armed?'on':'')}</div>
+ ${total?'<div class="timeline">'+timeline+'<i id="songHead" hidden></i></div>':''}
+ <div class="row">${btn('plan:Song',planMode==='Song'&&running?'Stop song':'▶ Play song','primary grow',total?'':'disabled')}${btn('songLoop',loopSong?'Loop on':'Once',loopSong?'mint':'')}</div>
+ ${rows}
  <div class="row">${choose('addScene',[[-1,'+ Add scene'],...sceneNames()],-1)}${btn('addPart','+ Current')}</div>
- <h3>Pattern chain</h3><div class="row wrap">${s.chain.map((p,i)=>btn('delChain:'+i,'P'+(p+1)+' ×')).join('')}</div>
- <div class="row">${choose('append',[[-1,'+ Add pattern'],...patterns()],-1)}${btn('plan:Chain',planMode==='Chain'?'Stop chain':'Loop chain','mint')}</div>`
+ <details class="fineEdit stack" ${s.chain.length||planMode==='Chain'?'open':''}><summary>Pattern chain</summary>
+ <div class="row wrap">${s.chain.map((p,i)=>btn('delChain:'+i,'P'+(p+1)+' ×')).join('')}</div>
+ <div class="row">${choose('append',[[-1,'+ Add pattern'],...patterns()],-1)}${btn('plan:Chain',planMode==='Chain'?'Stop chain':'Loop chain','mint')}</div></details>`
 }
-function stopPlan(){if(planMode){planMode='';post('plan',{items:[]})}}
-function setPlan(mode){
- const items=mode==='Song'?s.song.map(x=>({...sceneCue(x.scene),bars:x.bars})):s.chain.map(pattern=>({pattern,bars:s.lengths[pattern]/16}));
- if(!items.length||planMode===mode){planMode='';post('plan',{items:[]})}
- else{planMode=mode;post('plan',{items});if(mode==='Song')requestScene(items[0].scene);tell('Queued · Start playback to loop')}
+function partMenu(i){
+ const x=s.song[i];
+ open('Part '+(i+1),field('Scene',choose('part.'+i,sceneNames(),x.scene))+field('Bars',choose('duration.'+i,nums(1,64),x.bars))+
+ '<div class="row wrap">'+btn('upPart:'+i,'↑ Up')+btn('downPart:'+i,'↓ Down')+btn('copyPart:'+i,'Duplicate')+btn('delPart:'+i,'Delete','orange')+'</div>','part')
+}
+function movePart(i,to){
+ if(to<0||to>=s.song.length||i===to)return;
+ stopPlan();s.song.splice(to,0,...s.song.splice(i,1));change()
+}
+main.addEventListener('pointerdown',e=>{
+ const handle=e.target.closest('[data-grab],[data-size]');
+ if(!handle)return;
+ const resize=handle.dataset.size!=null;
+ const i=+(handle.dataset.size??handle.dataset.grab),row=handle.closest('.songPart');
+ const initial=s.song[i].bars;
+ let target=i,bars=initial;
+ handle.setPointerCapture(e.pointerId);
+ handle.onpointermove=ev=>{
+  if(resize){
+   bars=clamp(initial+Math.round((ev.clientX-e.clientX)/12),1,64);
+   handle.textContent=bars+' bars ↔'
+  }else{
+   const next=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('.songPart');
+   if(next){
+    target=+next.dataset.part;
+    main.querySelector('.dropPart')?.classList.remove('dropPart');
+    next.classList.add('dropPart')
+   }
+   const rect=main.getBoundingClientRect();
+   if(ev.clientY>rect.bottom-40)main.scrollTop+=14;
+   if(ev.clientY<rect.top+40)main.scrollTop-=14
+  }
+ };
+ handle.onpointerup=handle.onpointercancel=ev=>{
+  handle.onpointermove=handle.onpointerup=handle.onpointercancel=null;
+  main.querySelector('.dropPart')?.classList.remove('dropPart');
+  if(ev.type==='pointercancel'||!row.isConnected){if(resize)handle.textContent=initial+' bars ↔';return}
+  if(!resize)movePart(i,target);
+  else if(bars!==initial){stopPlan();s.song[i].bars=bars;change()}
+ }
+});
+function stopPlan(){
+ if(planMode){planMode='';partIndex=-1;post('plan',{items:[]})}
+}
+function setPlan(mode,first=0){
+ const songMode=mode==='Song';
+ const items=songMode?s.song.map((x,index)=>({...sceneCue(x.scene),bars:x.bars,index})):s.chain.map(pattern=>({pattern,bars:s.lengths[pattern]/16}));
+ if(!items.length)return;
+ queuedScene=queued=null;
+ planMode=mode;partIndex=-1;
+ post('plan',{items,first,once:songMode&&!loopSong});
+ if(songMode)requestScene(items[first].scene);
+ if(!gate){gate=1;post('gate',{value:1})}
+ if(!running){
+  if(ext())tell('Queued · Press PLAY on FM-1');
+  else{running=true;post('play')}
+ }
  render()
 }
 function recordHit(i,velocity,key){
@@ -1598,7 +1921,8 @@ function recordHit(i,velocity,key){
  change(false)
 }
 function stepOptions(){
- open('Pattern '+(s.pattern+1),range('swing','Swing %',s.swing,0,45)+field(label(slot())+' steps',choose('cycle',[[0,'Pattern length'],...nums(1,s.length)],pad().cycles[s.pattern]))+
+ open('Pattern '+(s.pattern+1),field('Length',choose('length',nums(1,16).map(([v])=>[16*v,16*v+' steps']),s.length))+
+ btn('copy','Copy to…')+' '+btn('variations','Variation tools')+' '+btn('samples','Library')+range('swing','Swing %',s.swing,0,45)+field(label(slot())+' steps',choose('cycle',[[0,'Pattern length'],...nums(1,s.length)],pad().cycles[s.pattern]))+
  btn('quantize','Quantize recorded timing')+' '+btn('live',live?'Stop pad REC':'Arm pad REC')+'<p>Record app pads or keys during playback. Quantize removes timing offsets for the selected pad.</p>','optionsSteps')
 }
 let rollBase=0;
@@ -1672,10 +1996,12 @@ function routing(x,prefix){
 }
 function automation(){
  const l=lane();
- return check('arm','Send MIDI to FM-1',armed)+'<div class="row">'+(l?choose('laneIndex',s.lanes.map((x,i)=>[i,(i+1)+' · '+strips()[x.track-1][1]+' / CC '+x.cc]),laneIndex):'')+btn('addLane','+ Lane','mint')+'</div>'+
+ const names=s.lanes.map((x,i)=>[i,(i+1)+' · '+strips()[x.track-1][1]+' / '+(params(x.track).find(([cc])=>cc===x.cc)?.[1]||'CC '+x.cc)]);
+ return '<div class="row">'+(l?choose('laneIndex',names,laneIndex):'')+btn('addLane','+ Lane','mint')+btn('arrMidi',armed?'MIDI on':'MIDI',armed?'on':'')+'</div>'+
+ (s.lanes.length>1?'<div class="strip">'+s.lanes.map((x,i)=>btn('laneToggle:'+i,(i+1)+(x.on?' On':' Off'),x.on?'mint':'')).join('')+'</div>':'')+
  (l?`${routing(l,'lane')}<div class="row">${choose('laneBars',[1,2,4,8,16].map(n=>[n,n+' bars']),l.bars)}${choose('gridSize',[[1,'1/16'],[2,'1/8'],[4,'1/4'],[16,'Bar']],grid)}${check('laneOn','On',l.on)}</div>
- <svg id="curve" viewBox="0 0 512 150" preserveAspectRatio="none"><path stroke="var(--in)" d="${list(15,i=>'M'+32*(i+1)+' 0v150')}"/><polyline fill="none" stroke="var(--o)" stroke-width="3" points="${points(l)}"/></svg>
- <small>Draw with one finger. Each lane loops from transport start.</small>
+ <svg id="curve" viewBox="0 0 512 150" preserveAspectRatio="none"><path stroke="var(--in)" d="${list(15,i=>'M'+32*(i+1)+' 0v150')}"/><polyline fill="none" stroke="var(--o)" stroke-width="3" points="${points(l)}"/><rect id="laneHead" width="2" height="150" fill="var(--ink)"/></svg>
+ <div class="strip">${['Linear','Exponential','Sine','Steps','Random'].map((v,i)=>btn('preset:'+v,['╱','◞','∿','⌝','⤨'][i]+' '+v,shape===v?'orange':'')).join('')}</div>
  <div class="row">${choose('shape',['Linear','Exponential','Sine','Steps','Random'],shape)}${btn('draw','Apply curve','orange')}${btn('removeLane','Delete')}</div>
  ${range('low','From',low,0,127)}${range('high','To',high,0,127)}`:'<p>Add a lane to control a track, FX or the master on each sixteenth.</p>')
 }
@@ -1866,12 +2192,16 @@ function customValue(k,part,val,num,draw,el){
   editRoute(x.moves[parseInt(k.slice(4))],k.endsWith('Track'));save();macros();return true
  }
  switch(k){
+  case 'variationKind':case 'intensity':prepareVariation();return true;
+  case 'beatBank':
+   release();s.bank=num;s.sel=Math.max(0,s.pads.slice(num*16,num*16+16).findIndex(p=>p.take));
+   change();$('.beatRows').scrollTop=0;return true;
   case 'patternPick':cuePattern(num);return true;
-  case 'page':bar=num;if(modal==='roll')roll();else render();return true;
+  case 'page':followBar=false;bar=num;if(modal==='roll')roll();else render();return true;
   case 'cycle':pad().cycles[s.pattern]=num;break;
   case 'title':case 'memo':s[k]=val.trim()||(k==='title'?'Untitled':'');break;
   case 'preview':s.preview=num;break;
-  case 'scene':stopPlan();s.scenes[sceneEditIndex][part]=part==='name'||part==='restart'?val:num;break;
+  case 'scene':stopPlan();s.scenes[sceneEditIndex].saved=true;s.scenes[sceneEditIndex][part]=part==='name'||part==='restart'?val:num;break;
   case 'followScene':s.followScene=val;if(val&&cond){linkedScene=-1;receiveScene(cond.scene-1)}else if(!val){post('cancelCue');anticipated=-1;queued=null}break;
   case 'arm':
    if(val&&!hw.link){el.checked=false;tell('Connect FM-1 first');return true}
@@ -1952,16 +2282,53 @@ async function studioAction(a,b,c,i,el){
    }
    break
   }
-  case 'arr':arrPage=b;render();break;
+  case 'openSteps':arrPage='Steps';go(2);break;
+  case 'arr':arrPage=b;matrixFull=false;main.scrollTop=0;render();break;
+  case 'matrixFull':matrixFull=!matrixFull;render();break;
+  case 'followBar':followBar=!followBar;render();break;
+  case 'trackMenu':trackMenu();break;
+  case 'variation':createVariation(model.vary(s,'Duplicate',0,slot()));break;
+  case 'variations':variationMenu();break;
+  case 'previewVariation':previewVariation();break;
+  case 'commitVariation':createVariation(variation);break;
+  case 'newScene':case 'duplicateScene':createScene(a==='duplicateScene');break;
+  case 'allScenes':allScenes=!allScenes;render();break;
+  case 'activateScene':close();launchScene(sceneEditIndex);break;
+  case 'addEdited':
+   if(s.song.length>=256)return tell('Song full');
+   stopPlan();s.song.push({scene:sceneEditIndex,bars:s.scenes[sceneEditIndex].bars});
+   close();arrPage='Song';change();break;
+  case 'arrMidi':
+   open('Arrange · MIDI',check('followScene','Follow FM-1 scenes',s.followScene)+check('arm','Send MIDI to FM-1',armed)+'<p>Set SWITCH SCENES AT to next bar. Select the first scene before starting the FM-1. Sending a scene can create it on the device.</p>','arrMidi');break;
+  case 'songLoop':loopSong=!loopSong;post('planLoop',{once:!loopSong&&planMode==='Song'});render();break;
+  case 'partMenu':partMenu(i);break;
+  case 'jump':setPlan('Song',i);break;
+  case 'copyPart':
+   if(s.song.length>=256)return tell('Song full');
+   stopPlan();s.song.splice(i+1,0,{...s.song[i]});close();change();break;
+  case 'downPart':case 'upPart':close();movePart(i,i+(a==='downPart'?1:-1));break;
+  case 'laneToggle':s.lanes[i].on=!s.lanes[i].on;change();break;
+  case 'preset':shape=b;lane().values=model.curve(shape,lane().bars*16,low,high,grid);change();break;
   case 'launcher':showLauncher();break;
   case 'launch':launchScene(i);break;
   case 'sceneEdit':sceneEdit();break;
   case 'clearMix':s.scenes[sceneEditIndex].mix=s.scenes[sceneEditIndex].fx=null;close();change();break;
-  case 'snapshot':sc.mix=s.pads.map((p,i)=>[p.mute,p.level,p.auto||activeLoops.has(i)]);sc.fx=fxLatch||{name:'',x:0,y:0};sc.pattern=s.pattern;change();break;
-  case 'plan':setPlan(b);break;
-  case 'addPart':if(s.song.length<256)s.song.push({scene:s.scene,bars:sc.bars});change();break;
-  case 'delPart':s.song.splice(i,1);change();break;
-  case 'upPart':if(i)s.song.splice(i-1,0,...s.song.splice(i,1));change();break;
+  case 'resetScene':
+   if(s.song.some(part=>part.scene===sceneEditIndex))return tell('Remove this scene from the song first');
+   if(confirm('Reset this scene and its mix? Patterns stay available.')){
+    stopPlan();s.scenes[sceneEditIndex]=model.programs()[sceneEditIndex];close();change()
+   }
+   break;
+  case 'snapshot':sc.saved=true;sc.mix=s.pads.map((p,i)=>[p.mute,p.level,p.auto||activeLoops.has(i)]);sc.fx=fxLatch||{name:'',x:0,y:0};sc.pattern=s.pattern;change();tell('Mix saved · '+sc.name);break;
+  case 'plan':
+   if(planMode===b&&(running||b==='Chain')){stopPlan();if(b==='Song'&&!ext())halt();render()}
+   else setPlan(b);
+   break;
+  case 'addPart':
+   if(s.song.length>=256)return tell('Song full');
+   s.song.push({scene:s.scene,bars:sc.bars});change();break;
+  case 'delPart':close();s.song.splice(i,1);change();break;
+
   case 'delChain':s.chain.splice(i,1);change();break;
   case 'live':live=!live;if(modal==='optionsSteps')close();render();tell(live?'App pad REC · Play to record':'Recording off');if(!live)save();break;
   case 'moreSteps':stepOptions();break;
@@ -1982,7 +2349,7 @@ async function studioAction(a,b,c,i,el){
    break;
   case 'addLane':if(s.lanes.length<64){laneIndex=s.lanes.length;s.lanes.push({track:1,cc:93,bars:4,on:false,values:model.curve('Linear',64,0,127)});change()}break;
   case 'draw':lane().values=model.curve(shape,lane().bars*16,low,high,grid);change();break;
-  case 'removeLane':s.lanes.splice(laneIndex,1);laneIndex=0;change();break;
+  case 'removeLane':if(!confirm('Delete this automation lane?'))break;s.lanes.splice(laneIndex,1);laneIndex=0;change();break;
   case 'latch':fxLatch=fxLatch?null:{name:effects[fx],x:.5,y:.8};post('fx',fxLatch||{});tell(fxLatch?fxLatch.name+' latched':'Dry');break;
   case 'macros':stopMacros();macros();break;
   case 'newMacro':if(s.macros.length<32){macroIndex=s.macros.length;s.macros.push({name:'Macro '+(macroIndex+1),mode:'Hold',fx:1,bars:4,scene:0,moves:[]});change();macros()}break;

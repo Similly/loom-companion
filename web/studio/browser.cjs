@@ -45,6 +45,8 @@ const server=http.createServer((req,res)=>{
   await shot('portrait-'+width)
  }
  await p.setViewportSize({width:844,height:390});
+ await p.waitForFunction(()=>innerWidth===844&&innerHeight===390&&matchMedia('(orientation:landscape)').matches);
+ await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
  for(const [angle,side] of [[90,'left'],[-90,'right'],[90,'left']]){
   await p.evaluate(angle=>{
    Object.defineProperty(window,'orientation',{configurable:true,value:angle});
@@ -74,14 +76,28 @@ const server=http.createServer((req,res)=>{
  await p.locator('[data-set=layout]').selectOption('Pads');
  await p.setViewportSize({width:390,height:844});await wait(180);
  await p.locator('[data-pad="0"]').tap();await click('tab:2');
- await p.locator('[data-set=length]').selectOption('256');
+ await click('moreSteps');await p.locator('[data-set=length]').selectOption('256');
  await p.locator('[data-set=page]').selectOption('15');
  await p.locator('.step[data-step="255"]').last().tap();
  await click('undo');assert.equal(await p.locator('[data-set=page]').inputValue(),'15');assert.equal(await p.locator('.step.on').count(),0);
  await click('redo');assert.equal(await p.locator('[data-set=page]').inputValue(),'15');
  assert.equal(await p.locator('.step.on').count(),2);
  await p.locator('.step[data-step="255"]').last().tap();
- await p.locator('[data-set=length]').selectOption('16');
+ await click('moreSteps');await p.locator('[data-set=length]').selectOption('16');
+ // A swipe is one edit. A fill variation opens a free pattern and leaves the source intact.
+ const firstKey=await p.locator('.beatKeys [data-step="0"]').boundingBox();
+ const fourthKey=await p.locator('.beatKeys [data-step="3"]').boundingBox();
+ await p.mouse.move(firstKey.x+10,firstKey.y+10);
+ await p.mouse.down();await p.mouse.move(fourthKey.x+10,fourthKey.y+10,{steps:8});await p.mouse.up();
+ assert.equal(await p.locator('.beatKeys .on').count(),4);
+ await click('undo');assert.equal(await p.locator('.beatKeys .on').count(),0);
+ await click('variations');
+ await p.locator('[data-set=variationKind]').selectOption('Fill');
+ await click('previewVariation');await click('commitVariation');
+ await p.waitForFunction(()=>document.querySelector('[data-set=patternPick]').value==='1');
+ assert.equal(await p.locator('.beatKeys .on').count(),2);
+ await p.locator('[data-set=patternPick]').selectOption('0');
+ await p.waitForFunction(()=>!document.querySelector('.beatKeys .on'));
  await click('arr:Scenes');await click('launch:1');
  await p.locator('[data-do="launch:1"].current').waitFor();
  await click('snapshot');await click('launch:0');
@@ -147,11 +163,11 @@ const server=http.createServer((req,res)=>{
  await p.locator('[data-set=arm]').check();
  await p.locator('[data-set="cc.3.7"]').press('ArrowUp');
  assert.deepEqual(await p.evaluate(()=>sent.filter(x=>x[0]===178).map(x=>Array.from(x))),[[178,7,84]]);
- await click('tab:2');await click('arr:Scenes');await p.locator('[data-set=followScene]').check();
+ await click('tab:2');await click('arr:Scenes');await click('arrMidi');await p.locator('[data-set=followScene]').check();await click('close');
  await p.evaluate(()=>{input.deliver([250]);input.deliver([248]);input.deliver([240,125,80,68,10,5,247]);for(let k=0;k<96;k++)input.deliver([248])});
  await p.locator('[data-do="launch:4"].current').waitFor();
  await p.evaluate(()=>{input.deliver([240,125,80,68,10,7,247]);input.deliver([240,125,80,68,10,0,247]);for(let k=0;k<96;k++)input.deliver([248]);input.deliver([252])});
- await wait(200);assert.equal(await p.locator('.launcher .current b').innerText(),'5');
+ await wait(200);assert.match(await p.locator('.sceneCard.current b').innerText(),/^5 ·/);
  await click('tab:0');
  await p.locator('[data-chord="0"]').tap();await shot('cond');
  assert.deepEqual(await p.evaluate(()=>sent.filter(d=>d[4]===7).map(d=>Array.from(d))),[[240,125,80,68,7,48,52,55,0,247],[240,125,80,68,7,0,0,0,0,247]]);
