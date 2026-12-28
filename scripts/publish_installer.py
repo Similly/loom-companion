@@ -19,13 +19,13 @@ web = src / "base/web"
 out = root / "docs/install"
 dest = root / "docs/firmware"
 revisions = {
-    ".": ("Similly/fm1-loom", "1450ef69f4b62621fedeeee2391827bc060a8b8f"),
+    ".": ("Similly/fm1-loom", "6ffb4dfe38b0c1a218818a73a6441b8992f9e465"),
     "base": ("charlesvestal/fm1-base", "c4dfa209dc90a267d1a7e52da5721777d9329ea6"),
     "base/bsp": ("hugelton/felucca-bsp", "5e54988edf17cb2c189de1c1abbfcbbc92541824"),
 }
 pins = {
-    "loom-0.44-usb5.fwsc": "f0bb1049482605fe97f5dbf235c4f08b02860bcf8abfba9fcaaf29a0ba6eef09",
-    "loom-0.44-usb5-res.bin": "bca1106259abaddc0f97450e56596026bb41a8b3c325b98817ec04edff58b1eb",
+    "loom-0.44-usb6.fwsc": "3f046d09152bd1666bf379326107e0068fa3e3e38358b41cca3bbc9b5216b9de",
+    "loom-0.44-usb6-res.bin": "bca1106259abaddc0f97450e56596026bb41a8b3c325b98817ec04edff58b1eb",
 }
 
 sources = []
@@ -59,19 +59,19 @@ def section(start, end, new):
 
 # Keep fm1-base's OTA, model checks, backup dialog, port selection and recovery.
 # No optional bootloader download or factory sample-bank write.
-meta = dict(version="0.44-USB5", product="FM-1_10004400", backup=True,
+meta = dict(version="0.44-USB6", product="FM-1_10004400", backup=True,
             pkg="../firmware/"+pkg, res="../firmware/"+res,
             pkgHash=pins[pkg], resHash=pins[res])
 replace("/*META*/", json.dumps(meta))
 replace("/*APP*/", "null")
 section('  ja: {', '  en: {', '')
 section('  <button type="button" class="lang"', '  <h1>', '''  <a href="../">← LOOM-8 Companion</a>
-  <p class="notice"><b>Experimental 0.44-USB5 · Standard FM-1 only.</b> Tested in simulation. Physical hardware verification is pending. <a href="../app/guide.html#install">Read the update guide</a>.
+  <p class="notice"><b>Experimental 0.44-USB6 · Standard FM-1 only.</b> Tested in simulation. Physical hardware verification is pending. <a href="../app/guide.html#install">Read the update guide</a>.
   Use this build only on a standard FM-1 running LOOM-8. Do not install on LOOM-8 SD.
   Save your project, set USB PORT to standard and back up all projects and samples.
   Close the backup tab and other MIDI apps. Use desktop Chrome or Edge over USB.</p>
 ''')
-replace('<h1>Install {{NAME}}</h1>', '<h1>Install {{NAME}} 0.44-USB5</h1>')
+replace('<h1>Install {{NAME}}</h1>', '<h1>Install {{NAME}} 0.44-USB6</h1>')
 replace('</style>', '''.notice {border-left:4px solid #ff7139;padding:12px;line-height:1.55;margin-top:24px}
   summary {cursor:pointer;font-weight:600;margin:18px 0}
   main,footer {max-width:660px}
@@ -84,7 +84,7 @@ replace('</style>', '''.notice {border-left:4px solid #ff7139;padding:12px;line-
 section('let lang = "en";', 'const t =', 'const lang = "en";\n')
 section('  $("lang").textContent', '  show();', '')
 section('$("lang").addEventListener', '\napplyLang();', '')
-replace('install: "Install", other: "日本語",', 'install: "Install USB5",')
+replace('install: "Install", other: "日本語",', 'install: "Install USB6",')
 replace("Before you install", "Confirm your FM-1 update")
 replace("I've backed up, or have nothing to keep.", "I have backed up my standard FM-1 and verified it is not the SD model.")
 replace('  $("confirmboot").hidden = !withBoot;', '  $("confirmboot").hidden = !withBoot;\n  document.querySelector(\'[for="bakok"]\').textContent = isStock ? "I have backed up and want to restore the stock firmware." : t("bakok");')
@@ -93,15 +93,15 @@ replace("await confirmed(withBoot)", "await confirmed(withBoot, isStock)")
 replace("d.returnValue === \"go\"","d.returnValue === \"go\" && $(\"bakok\").checked")
 replace('done: "Done", stopped:', 'done: "Firmware installed. Keep USB connected while resources are transferred.", stopped:')
 replace('This browser cannot do it. Open the page in Chrome or Edge.', 'Web MIDI is unavailable. Use Chrome or Edge on a desktop computer with a USB data cable.')
-replace('Install · {{NAME}}', 'Install USB5 · {{NAME}} Companion')
+replace('Install · {{NAME}}', 'Install USB6 · {{NAME}} Companion')
 section('  <p class="small" data-t="direct">', '  <div id="mbootopt"', '')
 replace('  <h2 data-t="stockh">', '  <details><summary>Recovery and stock firmware</summary>\n  <p class="small"><span data-t="brick"></span> <a href="https://github.com/hugelton/felucca-bsp/tree/main/tools" data-t="bricklink"></a></p>\n  <h2 data-t="stockh">')
 replace('  <h2 data-t="reporth">','  </details>\n  <h2 data-t="reporth">')
-replace('  <p id="status"', '''  <p class="small">Wait for the restart and resource transfer to finish. Confirm VERSION 0.44-USB5 and USB RETURN under SETTINGS.
+replace('  <p id="status"', '''  <p class="small">Wait for the restart and resource transfer to finish. Confirm VERSION 0.44-USB6 and USB RETURN under SETTINGS.
   <a href="../#usb">Set up iPhone audio and sync</a></p>
   <p id="status"''')
 page = page.replace('href="../backup/"', 'href="https://charlesvestal.github.io/fm1-loom/backup/"')
-replace('</footer>', '''<p class="small">Modified USB5 installer · <a href="../firmware/SHA256SUMS.txt">SHA-256</a> ·
+replace('</footer>', '''<p class="small">Modified USB6 installer · <a href="../firmware/SHA256SUMS.txt">SHA-256</a> ·
   <a href="../firmware/GPL-3.0.txt">GPLv3</a> · <a href="../firmware/MPL-2.0.txt">MPL 2.0</a> ·
   <a href="../firmware/Apache-2.0.txt">Apache 2.0</a> · <a href="../firmware/BSD-2-Clause-micro-ecc.txt">BSD</a></p>
   <p class="small">Corresponding source including both submodules (ZIP) · ''' + ' · '.join(sources) +
@@ -126,7 +126,7 @@ section('    const r = await fetch(meta.pkg);', '    say(\x60{{NAME}}', '''    a
     image = candidate;
 ''')
 section('  /* m-bootloader: offered only', '/* stock firmware:', '})();\n\n')
-for key, value in dict(NAME="LOOM-8", REPO=repo, REPO_SHORT="Similly/fm1-loom · USB5",
+for key, value in dict(NAME="LOOM-8", REPO=repo, REPO_SHORT="Similly/fm1-loom · USB6",
                        RES=config["resources_what"], CREDITS=" "+config["credits"].split("Instruments). ",1)[-1],
                        LICENSE=config["licence"]).items():
     page = page.replace("{{"+key+"}}",value)

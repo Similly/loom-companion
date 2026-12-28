@@ -253,6 +253,7 @@ body:not(.full) #project{display:flex;align-items:center;gap:12px;justify-conten
 #sounds .item .grow{min-width:0}
 #sounds .item svg{max-width:22%}
 @media(max-height:500px){.audition{position:static}.keyGrid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.deviceEdit .roll button.playhead{box-shadow:inset 0 0 0 2px var(--o);filter:brightness(1.35)}
 </style></head>
 <body><div id="shell">
 <header class="row"><strong><i>▮</i> LOOM-8</strong><button id="link" data-do="connect">Connect FM-1</button><button data-do="more" aria-label="Studio menu">•••</button></header>
@@ -912,14 +913,35 @@ function destinations(pads,bank,n){
  const free=order.filter(empty);
  return free.length>=n?free.slice(0,n):[]
 }
+// Keep the lowest voice within a tritone of the first chord, even across loops.
+function smoothNotes(notes,previous,anchor){
+ if(!previous.length||!notes.length)return notes;
+ const score=values=>values.reduce((sum,v,i)=>sum+Math.abs(v-(previous[i]??v)),0)*10
+  +Math.abs(values[0]-anchor);
+ let best=notes,cost=Math.abs(notes[0]-anchor)<=6&&notes.every(n=>n>0&&n<128)?score(notes):Infinity;
+ for(const n of notes){
+  const low=n+12*Math.round((anchor-n)/12);
+  for(const bass of [low,low-12]){
+   if(bass<1||Math.abs(bass-anchor)>6)continue;
+   const candidate=[];
+   for(const pitch of notes){
+    let value=bass+((pitch-bass)%12+12)%12;
+    while(candidate.includes(value))value+=12;
+    candidate.push(value)
+   }
+   candidate.sort((a,b)=>a-b);
+   if(candidate.at(-1)>127)continue;
+   const distance=score(candidate);
+   if(distance<cost){best=candidate;cost=distance}
+  }
+ }
+ return best
+}
 function lead(chords){
  let prev=[];
+ const anchor=chords[0]?.notes[0];
  return chords.map(c=>{
-  const notes=c.notes.map((n,i)=>{
-   const ref=prev[i]??n;
-   return n+12*Math.round((ref-n)/12)
-  }).sort((a,b)=>a-b);
-  if(notes.every(n=>n>0&&n<128)&&new Set(notes).size===notes.length)prev=notes;else prev=c.notes;
+  prev=smoothNotes(c.notes,prev,anchor);
   return {...c,notes:prev}
  })
 }
@@ -930,7 +952,7 @@ function midiChannel(tracks,id){
  return ch
 }
 
-return {count,sequence,programs,extend,validate,curve,emptyPad,destinations,lead,midiChannel};
+return {count,sequence,programs,extend,validate,curve,emptyPad,destinations,smoothNotes,lead,midiChannel};
 })();
 const db=(()=>{
 // SPDX-License-Identifier: MPL-2.0
@@ -2561,18 +2583,19 @@ const wire=(()=>{
 const prefix=[240,125,80,68];
 const sizes=[115,196,16,262,262];
 const errors=['','Invalid edit or unsupported target','Stop playback, disarm recording, close prompts and save to a slot first',
- 'FM-1 data changed. Reload before editing','No free FM-1 pages or lanes','Save failed. Check the FM-1 before continuing'];
+ 'FM-1 data changed. Reload before editing','No free FM-1 pages or lanes','Save failed. Check the FM-1 before continuing','Change length with Live off and save while stopped'];
 function address(kind,t=0,x=0,pt=0){
- if(![kind,t,x,pt].every(Number.isInteger)||kind<0||kind>6||t<0||t>13||x<0||x>=16384||pt<0||pt>7)throw Error(errors[1]);
+ if(![kind,t,x,pt].every(Number.isInteger)||kind<0||kind>7||t<0||t>13||x<0||x>=16384||pt<0||pt>7)throw Error(errors[1]);
  return [kind,t,x&127,x>>7,pt]
 }
 function checksum(addr,raw){
  const c=L.crc32(Uint8Array.from([...addr,...raw]));
  return Array.from({length:5},(_,i)=>(c>>>(i*7))&127)
 }
-function frame(id,addr,old,raw){
+function frame(id,addr,old,raw,live=false){
+ if(live&&(!raw||![0,3,4].includes(addr[0])))throw Error(errors[1]);
  if(raw&&(raw.length!==sizes[addr[0]]||old.length!==raw.length))throw Error(errors[1]);
- return [...prefix,raw?12:11,id,...addr,...(raw?[...checksum(addr,old),...checksum(addr,raw),...L.pack7(raw)]:[]),247]
+ return [...prefix,live?14:raw?12:11,id,...addr,...(raw?[...checksum(addr,old),...checksum(addr,raw),...L.pack7(raw)]:[]),247]
 }
 function decode(d,addr,write=false){
  const bad=Error('Damaged FM-1 response. Reload to check the device.');
@@ -2580,7 +2603,7 @@ function decode(d,addr,write=false){
  if(d[6])throw Error(errors[d[6]]||'FM-1 rejected request');
  if(write){if(d.length!==8)throw bad;return}
  const raw=L.unpack7(d.slice(12,-1)),kind=addr[0];
- if((kind<5?raw.length!==sizes[kind]:raw.length<(kind===5?45:4))||
+ if((kind===7&&raw.length!==9)||(kind<5?raw.length!==sizes[kind]:raw.length<(kind===5?45:4))||
     raw.length>305||d.length!==13+raw.length+Math.ceil(raw.length/7)||
     !checksum(addr,raw).every((v,i)=>d[7+i]===v))throw bad;
  return raw
@@ -2589,7 +2612,7 @@ class Link{
  constructor(send){this.send=send;this.id=0}
  receive(d){if(this.pending&&d[5]===this.id)this.pending(d)}
  cancel(){this.pending?.(null)}
- request(addr,old,raw){
+ request(addr,old,raw,live=false){
   if(this.pending)throw Error('Transfer in progress');
   this.id=this.id%127+1;
   return new Promise((resolve,reject)=>{
@@ -2599,11 +2622,11 @@ class Link{
     end();
     try{if(!d)throw Error('FM-1 disconnected');resolve(decode(d,addr,!!raw))}catch(e){reject(e)}
    };
-   try{this.send(frame(this.id,addr,old,raw))}catch(e){end();reject(e)}
+   try{this.send(frame(this.id,addr,old,raw,live))}catch(e){end();reject(e)}
   })
  }
- async save(addr,old,raw){
-  await this.request(addr,old,raw);
+ async save(addr,old,raw,live=false){
+  await this.request(addr,old,raw,live);
   const check=await this.request(addr);
   if(!check.every((v,i)=>v===raw[i]))throw Error('Verification failed. Reload the FM-1 data.');
   return check
@@ -2632,11 +2655,101 @@ const {projectEditor}=(()=>{
 const device=wire;
 // SPDX-License-Identifier: MPL-2.0
 
-function projectEditor({root,link,s,kit,esc,nums,list,choose,change,transfer,initial}){
- let kind=0,t=initial,pt=0,page=0,param=-1,scene=0,step=0,oct=5,point=0,zoom=false;
+function projectEditor({root,link,s,kit,esc,nums,list,choose,change,transfer,initial,selected}){
+ let kind=0,t=initial??selected(),pt=0,page=0,param=-1,scene=0,step=0,oct=5,point=0,zoom=false;
  let directory,targets=[],addr,old,b,error='',verified=false;
+ let follow=initial==null,scroll=false,live=false,usb6=false,playing=false,ram=false,autosave=false;
+ let loading=false,writing=false,painting=false,disposed=false,polling,timer,history;
+ const histories=new Map();
+ const supportsLive=()=>kind===0||kind>=3;
+ const same=(a,c)=>a.length===c.length&&a.every((v,i)=>v===c[i]);
+ function remember(){
+  const key=[b[0],...addr].join();
+  history=histories.get(key);
+  if(!history||!same(history.last,b)){
+   history={base:b.slice(),last:b.slice(),undo:[],redo:[]};
+   histories.set(key,history)
+  }
+ }
+ function controls(){
+  if(!b)return '';
+  return row(supportsLive()?button('follow','Follow FM-1',follow?'on':''):'',
+   usb6&&supportsLive()?button('live','Live',live?'on':''):'',
+   usb6&&!kind?button('scroll','Auto-scroll',scroll?'on':''):'',
+   history.undo.length?button('undo','Undo'):'',
+   history.redo.length?button('redo','Redo'):'',
+   !same(history.base,b)?button('revert',kind===0?'Revert page':'Revert'):'')+
+   '<small data-state></small>'
+ }
+ function status(pos=-1){
+  const label=root.querySelector('[data-state]');
+  if(label)label.textContent=error?'Sync paused':writing?'Sending…':(usb6?'USB6':'USB5')+
+   (playing?' · Playing':'')+(live&&supportsLive()?' · Live edits go to RAM':'')+
+   (autosave?' · Auto-save after stop':'')+(ram?' · Unsaved on FM-1':'')+(pos>=0?' · Step '+(pos+1):'');
+  if(kind===0)for(const el of root.querySelectorAll?.('.roll button')||[]){
+   const i=+el.dataset.edit.split(':')[1];
+   el.classList.toggle('playhead',page*16+i===pos)
+  }
+ }
+ async function tick(){
+  if(disposed||loading||writing||painting||!b||error)return;
+  let next=selected(),pattern=pt,pos=-1;
+  if(usb6){
+   const state=await link.request(device.address(7,t));
+   if(disposed||loading||writing||painting||error)return;
+   if(state[0]!==old[0]||state[1]!==old[1])throw Error('Project or engine changed. Reload.');
+   if(playing!==!!state[2]){playing=!!state[2];draw()}
+   autosave=!!(state[8]&2);next=state[3];
+   pattern=kind===4?state[7]:state[5];
+   if(!kind&&playing&&pattern===pt)pos=state[6];
+   if(!(state[8]&1)&&ram&&!dirty()){ram=false;histories.clear();remember();draw()}
+  }
+  status(pos);
+  if(!supportsLive()||dirty())return;
+  if(follow&&next!==t&&(next<8||(!kind&&next===8))){
+   t=next;page=0;param=-1;targets=[];return sync(false,true)
+  }
+  if(follow&&pattern<8&&pattern!==pt){pt=pattern;page=0;return sync()}
+  if(scroll&&pos>=0){
+   if(page!==(pos>>4)){page=pos>>4;return sync()}
+   if(zoom&&(step>>3)!==((pos&15)>>3)){step=pos&15;draw();status(pos)}
+  }
+ }
+ function poll(){
+  polling=tick().catch(e=>{if(!disposed&&!loading&&!writing){error=e.message;draw()}})
+   .finally(()=>{if(!disposed)timer=setTimeout(poll,usb6?40:140)})
+ }
+ async function flush(){
+  if(writing||!live||!supportsLive()||!dirty()||error)return;
+  writing=true;status();
+  try{
+   await polling;
+   while(dirty()){
+    const snapshot=b.slice();
+    old=await link.save(addr,old,snapshot,true);
+    ram=true;verified=false
+   }
+  }catch(e){error=e.message+' Reload before continuing.';live=false}
+  finally{writing=false;if(!painting)draw()}
+ }
+ function changed(before){
+  if(kind===4&&b.slice(6).every(v=>v===255))b[3]=0;
+  if(!same(before,b)){
+   history.undo.push(before);if(history.undo.length>48)history.undo.shift();
+   history.redo=[];history.last=b.slice();verified=false;flush()
+  }
+ }
+ async function start(){
+  if(selected){
+   try{usb6=(await link.request(device.address(7,t))).length===9}catch{/* USB5 rejects status */}
+   if(disposed)return;
+   live=usb6
+  }
+  await sync(false,true);
+  if(selected&&!disposed)poll()
+ }
  const dirty=()=>!!b&&b.some((v,i)=>v!==old[i]);
- const discard=()=>!dirty()||confirm('Discard unsaved FM-1 edits?');
+ const discard=()=>!writing&&!loading&&(!dirty()||confirm('Discard unsaved FM-1 edits?'));
  const pick=(key,items,val)=>choose(key,items,val).replace('data-set','data-edit');
  const button=(key,label,cls='')=>`<button data-edit="${key}" class="${cls}">${label}</button>`;
  const row=(...parts)=>'<div class="row">'+parts.join('')+'</div>';
@@ -2644,7 +2757,7 @@ function projectEditor({root,link,s,kit,esc,nums,list,choose,change,transfer,ini
  const tracks=nums(0,7,i=>'T'+(i+1)),patterns=nums(0,7,i=>'P'+(i+1));
  const scenes=()=>nums(0,31,i=>'S'+(i+1)+(directory[13+i]?'':' · empty'));
  const length=()=>b[2]||256;
- const lengthPick=()=>pick('length',nums(1,256,i=>i+' steps'),length());
+ const lengthPick=()=>live?length()+' steps':pick('length',nums(1,256,i=>i+' steps'),length());
  const existing=()=>{
   const keys=new Set();
   for(let i=45;i+2<directory.length;i+=3)if(directory[i]===t)keys.add(directory[i+1]+256*directory[i+2]);
@@ -2672,8 +2785,8 @@ function projectEditor({root,link,s,kit,esc,nums,list,choose,change,transfer,ini
   addr=device.address(kind,t,kind===0?page:kind===2?scene:kind>=3?param:0,pt);
   old=await link.request(addr);
   if(old[0]!==directory[0]||old[1]!==directory[1])throw Error('Project changed. Reload.');
-  b=old.slice();
-  if(!kind&&b[1]!==8){
+  b=old.slice();remember();
+  if(!kind&&b[1]!==8&&page===0){
    const first=listNotes().find(n=>n>0);
    if(first)oct=Math.floor(first/12)
   }
@@ -2707,7 +2820,7 @@ function projectEditor({root,link,s,kit,esc,nums,list,choose,change,transfer,ini
    row('Velocity',pick('vel',nums(0,127,i=>i||'Default'),b[base+4]),'Nudge',pick('nudge',nums(-12,12),b[base+6]<<24>>24))+
    row('Gate',pick('gate',nums(0,160,i=>i?(i<=64?i/4:i<=112?i-48:64+4*(i-112))+' steps':'Default'),b[base+5]))+
    (drum?'':row('Insert',pick('chord',[[-1,'App chord…'],...s.chords.map((c,i)=>[i,c.label])],-1)))+
-   '<small>Tap a cell to toggle. Step numbers select without changing notes. Save each page before moving on.</small>'
+   '<small>Tap a cell to toggle. Step numbers select without changing notes. Revert restores this page as loaded or last saved. Stop playback to save the project.</small>'
  }
  function song(){
   return row(b[2]+' / 64 parts',button('loop',b[3]?'Loop':'Once',b[3]?'on':''),button('importSong','From app'),button('copySong','To app'))+
@@ -2746,14 +2859,14 @@ function projectEditor({root,link,s,kit,esc,nums,list,choose,change,transfer,ini
  }
  function draw(){
   const y=root.scrollTop;
-  root.innerHTML='<div class="deviceEdit stack">'+navigation()+
+  root.innerHTML='<div class="deviceEdit stack">'+navigation()+controls()+
    '<div class="row editBar">'+(b?'<b>Slot '+(b[0]+1)+(dirty()?' · Edited':verified?' · Verified':' · Loaded')+'</b>':'')+button('reload','Reload')+
-   (dirty()?button('save','Save to FM-1','primary'):'')+'</div>'+
+   (!writing&&!playing&&(dirty()||ram&&supportsLive())?button('save','Save to FM-1','primary'):'')+'</div>'+
    (error?'<p role="alert">'+esc(error)+'</p>':'')+(b?[notes,song,assignments,automation,automation][kind]():'')+'</div>';
-  root.scrollTop=y;
+  root.scrollTop=y;status();
   const svg=root.querySelector('.lanePlot');
   if(svg){
-   let prev;
+   let prev,before;
    const paint=e=>{
     const rect=svg.getBoundingClientRect(),r=Math.max(0,Math.min(1,(rect.bottom-e.clientY)/rect.height));
     const i=Math.max(0,Math.min(length()-1,Math.floor((e.clientX-rect.left)*length()/rect.width)));
@@ -2762,34 +2875,44 @@ function projectEditor({root,link,s,kit,esc,nums,list,choose,change,transfer,ini
      b[6+j]=Math.round(prev.v+(v-prev.v)*(j-prev.i)/(i-prev.i));
     b[6+i]=v;point=i;prev={i,v};svg.innerHTML=plot()
    };
-   svg.onpointerdown=e=>{if(e.isPrimary){svg.setPointerCapture(e.pointerId);paint(e)}};
+   svg.onpointerdown=e=>{if(e.isPrimary&&!painting&&!error){painting=true;before=b.slice();svg.setPointerCapture(e.pointerId);paint(e)}};
    svg.onpointermove=e=>{if(svg.hasPointerCapture(e.pointerId))paint(e)};
-   svg.onlostpointercapture=()=>draw()
+   svg.onlostpointercapture=()=>{if(painting){painting=false;changed(before);draw()}}
   }
  }
  async function sync(save=false,follow=false){
-  error='';
+  loading=true;error='';
   try{
    await transfer(async()=>{
     root.innerHTML='<p>'+(save?'Saving and verifying… Keep USB connected.':'Reading FM-1…')+'</p>';
     if(!save)return load(follow);
     if(kind===4&&b.slice(6).every(v=>v===255))b[3]=0;
-    old=await link.save(addr,old,b);verified=true;
+    old=await link.save(addr,old,b);verified=true;ram=false;histories.clear();remember();
     if(kind===2)directory[13+scene]=1;
     if(kind>=3)directory=await link.request(device.address(5,t,kind===4?1:0,pt))
    })
   }catch(e){error=e.message;if(!save)b=null}
-  draw();if(error)root.scrollTop=0
+  loading=false;draw();if(error)root.scrollTop=0
  }
- function edit(key,val){
+ async function edit(key,val){
   const [action,a,c]=key.split(':'),i=+a,v=+val,j=3+step*7;
+  if(loading||painting)return;
+  if(writing&&['save','reload','kind','track','pattern','page','param','live'].includes(action))return draw();
+  if(error&&action!=='reload'&&error.includes('Reload'))return;
   error='';
+  if(action==='follow'){follow=!follow;return draw()}
+  if(action==='scroll'){scroll=!scroll;return draw()}
+  if(action==='live'){if(!dirty())live=!live;else error='Save or reload before enabling Live.';return draw()}
   if(action==='save'){
+   loading=true;await polling;loading=false;
    if(confirm('Save '+names[kind]+' to FM-1 slot '+(b[0]+1)+'? This also saves all other pending changes in the current hardware project.'))return sync(true);
    return
   }
   if(['reload','kind','track','pattern','scene','page','param'].includes(action)){
    if(!discard())return draw();
+   if(['track','pattern'].includes(action))follow=false;
+   if(action==='page')scroll=false;
+   loading=true;await polling;loading=false;
    if(action==='kind'){kind=i;t=kind===1||kind===2||t>7?0:t;page=pt=0;param=-1;targets=[]}
    if(action==='track'){t=v;param=-1;targets=[]}
    if(action==='pattern')pt=v;
@@ -2799,7 +2922,14 @@ function projectEditor({root,link,s,kit,esc,nums,list,choose,change,transfer,ini
    root.scrollTop=0;return sync(false,action==='kind'||action==='track')
   }
   if(!b)return;
+  if(action==='undo'||action==='redo'){
+   const stack=history[action];if(!stack.length)return;
+   history[action==='undo'?'redo':'undo'].push(b.slice());b=stack.pop();
+   history.last=b.slice();verified=false;flush();return draw()
+  }
+  const before=b.slice();
   switch(action){
+   case 'revert':b=history.base.slice();break;
    case 'length':b[2]=v;point=Math.min(point,v-1);break;
    case 'zoom':zoom=!zoom;break;
    case 'half':step=step<8?8:0;break;
@@ -2858,11 +2988,11 @@ function projectEditor({root,link,s,kit,esc,nums,list,choose,change,transfer,ini
     for(let k=0;k<length();k++)b[6+k]=Math.round(b[4]+(b[5]-b[4])*values[Math.floor(k*values.length/length())]/127)
    }break
   }
-  draw();if(error)root.scrollTop=0
+  changed(before);draw();if(error)root.scrollTop=0
  }
  root.onclick=e=>{const el=e.target.closest('button[data-edit]');if(el)edit(el.dataset.edit)};
  root.onchange=e=>{if(e.target.matches('select[data-edit]'))edit(e.target.dataset.edit,e.target.value)};
- return {start:()=>sync(false,true),dirty,discard,dispose(){root.onclick=root.onchange=null}}
+ return {start,dirty:()=>writing||dirty(),discard,dispose(){disposed=true;clearTimeout(timer);root.onclick=root.onchange=null}}
 }
 
 return {projectEditor};
@@ -3518,13 +3648,13 @@ function open(title,html,id=''){
 let deviceEditor;
 const usbEdit=new wire.Link(bytes=>hw.link.output.send(bytes));
 async function showEditor(initial){
- if(running||recording)throw Error('Stop playback and recording first.');
+ if(recording)throw Error('Stop recording first.');
  if(!hw.link){await connect();if(!hw.link)return}
  stopProgression();release();stopMacros();clearInterval(readTimer);
  open('FM-1 · Project editor','','deviceEdit');
- deviceEditor=projectEditor({root:body,link:usbEdit,s,kit,esc,nums,list,choose,change,initial,
+ deviceEditor=projectEditor({root:body,link:usbEdit,s,kit,esc,nums,list,choose,change,initial,selected:()=>cond?.selected?8:active-1,
   async transfer(fn){
-   if(!hw.link||running||recording)throw Error('Connect and stop playback first.');
+   if(!hw.link||recording)throw Error('Connect and stop recording first.');
    busy=true;
    try{await fn()}finally{busy=false}
   }});
@@ -3736,7 +3866,7 @@ const target=()=>s.target===16?(cond?.selected&&cond.leader||active):s.target;
 const track=()=>direct()?null:tracks[target()-1];
 const layout=()=>direct()?'Chords':s.layout!=='Auto'?s.layout:!track()||[7,8].includes(track().engine)?'Pads':track().mono||track().engine===9?'Keys':'Chords';
 const layered=()=>!s.target||s.layer;
-function send(bytes){if(hw.link&&!busy)try{hw.link.output.send(bytes)}catch{tell('MIDI connection lost')}}
+function send(bytes){if(hw.link&&(!busy||modal==='deviceEdit'))try{hw.link.output.send(bytes)}catch{tell('MIDI connection lost')}}
 function subscribe(){for(const cmd of [1,3,5])send([...header,cmd,247])}
 function sendCond(ns){
  condKeys=[...new Set(ns)].filter(n=>n>0&&n<128).sort((a,b)=>a-b).slice(0,4);
@@ -3750,6 +3880,7 @@ function note(ch,n,v){
   const count=notes.get(id)-1;if(count>0)notes.set(id,count);else{notes.delete(id);send([127+ch,n,0])}}
 }
 function release(keepProgression=false){
+ lastVoicing=[];voiceAnchor=undefined;
  stopMacros();if(keepProgression!==true)stopProgression();
  endChord();for(const h of held.values())h.end?.(true);held.clear();
  keys.clear();if(keepProgression!==true){for(const id of notes.keys())send([127+Math.floor(id/128),id%128,0]);notes.clear()}
@@ -3817,7 +3948,7 @@ function receive(d,time){
  const [status,n,v]=d;
  if(status===240){feedback(d);return}
  if(status>=248||status===242){
-  if(!ext()||busy)return;
+  if(!ext()||(busy&&modal!=='deviceEdit'))return;
   if(status===250||status===251){
    if(status===250){quietProgression();progStart=0;clock=0;anticipated=-1;queued=null;post('stop')}
    running=externalRun=true;waiting=false;beatAt=0;lastPulse=performance.now();transport()
@@ -3893,9 +4024,10 @@ function bassTrack(){
 const harmony=()=>s.target&&cond?cond:s;
 const root=()=>12*(s.octave+1)+harmony().key;
 const degree=k=>{const a=tones[harmony().scale];return root()+a[k%a.length]+12*Math.floor(k/a.length)};
-let lastVoicing=[],color='Basic',modifier='Basic',wheelPointer=null;
+let lastVoicing=[],voiceAnchor,color='Basic',modifier='Basic',wheelPointer=null;
 const wheel=['Basic','7','9','Major','Minor','sus2','sus4','dim','aug'];
-function voice(k,mode){
+const smoothEnabled=()=>s.smooth&&!direct()&&!s.inversion&&!s.spread;
+function voice(k,mode,live=false){
  const r=degree(k),third=degree(k+2)-r,fifth=degree(k+4)-r;
  const add={'Major':[4,7],'Minor':[3,7],sus2:[2,7],sus4:[5,7],dim:[3,6],aug:[4,8],'7':[third,fifth,degree(k+6)-r],'9':[third,fifth,degree(k+6)-r,degree(k+8)-r]};
  const a=[0,...(add[mode]||[third,fifth])];
@@ -3905,7 +4037,7 @@ function voice(k,mode){
  if(!direct()){
   for(let i=0;i<s.inversion;i++)ns.push(ns.shift()+12);
   if(s.spread)ns[1]+=12;
-  if(s.smooth&&lastVoicing.length&&!s.inversion&&!s.spread)ns=ns.map((n,i)=>n+12*Math.round(((lastVoicing[i]??n)-n)/12))
+  if(live&&smoothEnabled())ns=model.smoothNotes(ns,lastVoicing,voiceAnchor)
  }
  ns=[...new Set(ns)].sort((a,b)=>a-b).filter(n=>n>0&&n<=127);
  return {r,ns,label}
@@ -3917,7 +4049,9 @@ function endChord(){
  chord=null;$$('[data-chord]').forEach(el=>el.classList.remove('held'))
 }
 function playChord(k,mode=modifier){
- endChord();color=mode;const {r,ns,label}=voice(k,mode);lastVoicing=ns;
+ endChord();color=mode;const {r,ns,label}=voice(k,mode,true);
+ lastVoicing=smoothEnabled()?ns:[];
+ voiceAnchor=lastVoicing.length?(voiceAnchor??ns[0]):undefined;
  const c=chord={k,off:[],timers:[]};
  if($('#chordName'))$('#chordName').textContent=label;
  if($('#chordNotes'))$('#chordNotes').textContent=ns.map(L.noteName).join(' ');
@@ -4450,7 +4584,7 @@ async function restoreSession(f){
 let cacheStatus='Checking offline files…';
 function more(){
  open('LOOM-8 Studio',`<div class="row">${btn('projects','Projects','mint grow')}${btn('undo','Undo')}${btn('redo','Redo')}</div><div class="row">${btn('hardware','FM-1 & sample bank','primary')}${btn('timing','Timing & MIDI')}</div>
- ${btn('deviceEdit','FM-1 project editor · USB5','mint')}
+ ${btn('deviceEdit','FM-1 project editor · USB5/6','mint')}
  ${field('Appearance',choose('theme',['Dark','Light','System'],s.theme))}
  ${field('Landscape camera',choose('camera',cameraModes,cameraMode,'Landscape camera'))}
  <div class="panel stack"><h3>On this device</h3><p id="cacheStatus">${esc(cacheStatus)}</p>${btn('offline','Save for offline use','mint')}
@@ -4476,7 +4610,7 @@ function joystick(el,dx=0,dy=0,dragging=false){
  modifier=wheel[sector];
  if(chord&&color!==modifier)playChord(chord.k,modifier);
  else if(!chord&&$('#chordName')){
-  const v=voice(0,modifier);
+  const v=voice(0,modifier,true);
   $('#chordName').textContent=v.label;
   $('#chordNotes').textContent=v.ns.map(L.noteName).join(' ')
  }
@@ -4598,7 +4732,7 @@ function setValue(el,draw){
  }else if(k==='level')s.pads[+part].level=num;
  else if(k==='lock')lockRow[lockStep][part]=num;
  else{
-  if(['sel','key','layout','scale','locked','layer','channel','inputBase','follow','length'].includes(k))release();
+  if(['smooth','inversion','spread','sel','key','layout','scale','locked','layer','channel','inputBase','follow','length'].includes(k))release();
   if(k==='follow'){halt();bpm=0;s.follow=!!num}
   else s[k]=typeof s[k]==='number'?num:val;
   if(k==='length'){s.lengths[s.pattern]=num;bar=0}
@@ -5089,7 +5223,7 @@ function progression(){
  const last=s.chords.at(-1),pcs=tones[harmony().scale];
  const prev=last?pcs.indexOf((last.root-harmony().key+120)%12):-1;
  const suggested=prev<0?[0,3,4,5]:[3,-2,1].map(n=>(prev+n+deg)%deg);
- open('Progression',`${btn('deviceEdit:8','Edit FM-1 Conductor · USB5','mint')}<div class="row">${btn('progPlay',progressOn?'Stop sequence':'Play with transport',progressOn?'on':'mint')}${btn('lead','Voice lead')}${btn('preset','Save')}</div>
+ open('Progression',`${btn('deviceEdit:8','Edit FM-1 Conductor · USB5/6','mint')}<div class="row">${btn('progPlay',progressOn?'Stop sequence':'Play with transport',progressOn?'on':'mint')}${btn('lead','Voice lead')}${btn('preset','Save')}</div>
  <small>${direct()?'Direct COND · four notes max, fifth omitted first':s.target?'FM-1 · T'+target():'App · '+label(slot())} · Drag a chord to move it</small>
  <div class="strip chords">${s.chords.map((x,i)=>`<button data-index="${i}" class="${i===progIndex?'on':''}" style="min-width:${72+Math.min(x.bars,8)*10}px">${esc(x.label)}<small>${x.bars} bar${x.bars===1?'':'s'}</small></button>`).join('')}</div>
  ${c?`<div class="panel"><div class="row">${btn('progPrev','←')}${btn('progOct:-12','− Oct')}${btn('progOct:12','+ Oct')}${btn('progNext','→')}${btn('progDel','×')}</div>
@@ -5250,7 +5384,7 @@ async function studioAction(a,b,c,i,el){
  const t=takes.find(t=>t.id===i),ch=s.chords[progIndex],sc=s.scenes[s.scene];
  if(['addPart','delPart','upPart','delChain','snapshot','clearMix'].includes(a))stopPlan();
  switch(a){
-  case 'deviceEdit':await showEditor(i===8?8:0);break;
+  case 'deviceEdit':await showEditor(i===8?8:null);break;
   case 'projects':await projects();break;
   case 'previewProject':{
    const data=await db.get(c,i),clip=data.clips.find(t=>t.id===data.state.preview);

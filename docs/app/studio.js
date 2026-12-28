@@ -48,13 +48,13 @@ function open(title,html,id=''){
 let deviceEditor;
 const usbEdit=new wire.Link(bytes=>hw.link.output.send(bytes));
 async function showEditor(initial){
- if(running||recording)throw Error('Stop playback and recording first.');
+ if(recording)throw Error('Stop recording first.');
  if(!hw.link){await connect();if(!hw.link)return}
  stopProgression();release();stopMacros();clearInterval(readTimer);
  open('FM-1 · Project editor','','deviceEdit');
- deviceEditor=projectEditor({root:body,link:usbEdit,s,kit,esc,nums,list,choose,change,initial,
+ deviceEditor=projectEditor({root:body,link:usbEdit,s,kit,esc,nums,list,choose,change,initial,selected:()=>cond?.selected?8:active-1,
   async transfer(fn){
-   if(!hw.link||running||recording)throw Error('Connect and stop playback first.');
+   if(!hw.link||recording)throw Error('Connect and stop recording first.');
    busy=true;
    try{await fn()}finally{busy=false}
   }});
@@ -266,7 +266,7 @@ const target=()=>s.target===16?(cond?.selected&&cond.leader||active):s.target;
 const track=()=>direct()?null:tracks[target()-1];
 const layout=()=>direct()?'Chords':s.layout!=='Auto'?s.layout:!track()||[7,8].includes(track().engine)?'Pads':track().mono||track().engine===9?'Keys':'Chords';
 const layered=()=>!s.target||s.layer;
-function send(bytes){if(hw.link&&!busy)try{hw.link.output.send(bytes)}catch{tell('MIDI connection lost')}}
+function send(bytes){if(hw.link&&(!busy||modal==='deviceEdit'))try{hw.link.output.send(bytes)}catch{tell('MIDI connection lost')}}
 function subscribe(){for(const cmd of [1,3,5])send([...header,cmd,247])}
 function sendCond(ns){
  condKeys=[...new Set(ns)].filter(n=>n>0&&n<128).sort((a,b)=>a-b).slice(0,4);
@@ -280,6 +280,7 @@ function note(ch,n,v){
   const count=notes.get(id)-1;if(count>0)notes.set(id,count);else{notes.delete(id);send([127+ch,n,0])}}
 }
 function release(keepProgression=false){
+ lastVoicing=[];voiceAnchor=undefined;
  stopMacros();if(keepProgression!==true)stopProgression();
  endChord();for(const h of held.values())h.end?.(true);held.clear();
  keys.clear();if(keepProgression!==true){for(const id of notes.keys())send([127+Math.floor(id/128),id%128,0]);notes.clear()}
@@ -347,7 +348,7 @@ function receive(d,time){
  const [status,n,v]=d;
  if(status===240){feedback(d);return}
  if(status>=248||status===242){
-  if(!ext()||busy)return;
+  if(!ext()||(busy&&modal!=='deviceEdit'))return;
   if(status===250||status===251){
    if(status===250){quietProgression();progStart=0;clock=0;anticipated=-1;queued=null;post('stop')}
    running=externalRun=true;waiting=false;beatAt=0;lastPulse=performance.now();transport()
@@ -423,9 +424,10 @@ function bassTrack(){
 const harmony=()=>s.target&&cond?cond:s;
 const root=()=>12*(s.octave+1)+harmony().key;
 const degree=k=>{const a=tones[harmony().scale];return root()+a[k%a.length]+12*Math.floor(k/a.length)};
-let lastVoicing=[],color='Basic',modifier='Basic',wheelPointer=null;
+let lastVoicing=[],voiceAnchor,color='Basic',modifier='Basic',wheelPointer=null;
 const wheel=['Basic','7','9','Major','Minor','sus2','sus4','dim','aug'];
-function voice(k,mode){
+const smoothEnabled=()=>s.smooth&&!direct()&&!s.inversion&&!s.spread;
+function voice(k,mode,live=false){
  const r=degree(k),third=degree(k+2)-r,fifth=degree(k+4)-r;
  const add={'Major':[4,7],'Minor':[3,7],sus2:[2,7],sus4:[5,7],dim:[3,6],aug:[4,8],'7':[third,fifth,degree(k+6)-r],'9':[third,fifth,degree(k+6)-r,degree(k+8)-r]};
  const a=[0,...(add[mode]||[third,fifth])];
@@ -435,7 +437,7 @@ function voice(k,mode){
  if(!direct()){
   for(let i=0;i<s.inversion;i++)ns.push(ns.shift()+12);
   if(s.spread)ns[1]+=12;
-  if(s.smooth&&lastVoicing.length&&!s.inversion&&!s.spread)ns=ns.map((n,i)=>n+12*Math.round(((lastVoicing[i]??n)-n)/12))
+  if(live&&smoothEnabled())ns=model.smoothNotes(ns,lastVoicing,voiceAnchor)
  }
  ns=[...new Set(ns)].sort((a,b)=>a-b).filter(n=>n>0&&n<=127);
  return {r,ns,label}
@@ -447,7 +449,9 @@ function endChord(){
  chord=null;$$('[data-chord]').forEach(el=>el.classList.remove('held'))
 }
 function playChord(k,mode=modifier){
- endChord();color=mode;const {r,ns,label}=voice(k,mode);lastVoicing=ns;
+ endChord();color=mode;const {r,ns,label}=voice(k,mode,true);
+ lastVoicing=smoothEnabled()?ns:[];
+ voiceAnchor=lastVoicing.length?(voiceAnchor??ns[0]):undefined;
  const c=chord={k,off:[],timers:[]};
  if($('#chordName'))$('#chordName').textContent=label;
  if($('#chordNotes'))$('#chordNotes').textContent=ns.map(L.noteName).join(' ');
@@ -980,7 +984,7 @@ async function restoreSession(f){
 let cacheStatus='Checking offline files…';
 function more(){
  open('LOOM-8 Studio',`<div class="row">${btn('projects','Projects','mint grow')}${btn('undo','Undo')}${btn('redo','Redo')}</div><div class="row">${btn('hardware','FM-1 & sample bank','primary')}${btn('timing','Timing & MIDI')}</div>
- ${btn('deviceEdit','FM-1 project editor · USB5','mint')}
+ ${btn('deviceEdit','FM-1 project editor · USB5/6','mint')}
  ${field('Appearance',choose('theme',['Dark','Light','System'],s.theme))}
  ${field('Landscape camera',choose('camera',cameraModes,cameraMode,'Landscape camera'))}
  <div class="panel stack"><h3>On this device</h3><p id="cacheStatus">${esc(cacheStatus)}</p>${btn('offline','Save for offline use','mint')}
@@ -1006,7 +1010,7 @@ function joystick(el,dx=0,dy=0,dragging=false){
  modifier=wheel[sector];
  if(chord&&color!==modifier)playChord(chord.k,modifier);
  else if(!chord&&$('#chordName')){
-  const v=voice(0,modifier);
+  const v=voice(0,modifier,true);
   $('#chordName').textContent=v.label;
   $('#chordNotes').textContent=v.ns.map(L.noteName).join(' ')
  }
@@ -1128,7 +1132,7 @@ function setValue(el,draw){
  }else if(k==='level')s.pads[+part].level=num;
  else if(k==='lock')lockRow[lockStep][part]=num;
  else{
-  if(['sel','key','layout','scale','locked','layer','channel','inputBase','follow','length'].includes(k))release();
+  if(['smooth','inversion','spread','sel','key','layout','scale','locked','layer','channel','inputBase','follow','length'].includes(k))release();
   if(k==='follow'){halt();bpm=0;s.follow=!!num}
   else s[k]=typeof s[k]==='number'?num:val;
   if(k==='length'){s.lengths[s.pattern]=num;bar=0}
@@ -1619,7 +1623,7 @@ function progression(){
  const last=s.chords.at(-1),pcs=tones[harmony().scale];
  const prev=last?pcs.indexOf((last.root-harmony().key+120)%12):-1;
  const suggested=prev<0?[0,3,4,5]:[3,-2,1].map(n=>(prev+n+deg)%deg);
- open('Progression',`${btn('deviceEdit:8','Edit FM-1 Conductor · USB5','mint')}<div class="row">${btn('progPlay',progressOn?'Stop sequence':'Play with transport',progressOn?'on':'mint')}${btn('lead','Voice lead')}${btn('preset','Save')}</div>
+ open('Progression',`${btn('deviceEdit:8','Edit FM-1 Conductor · USB5/6','mint')}<div class="row">${btn('progPlay',progressOn?'Stop sequence':'Play with transport',progressOn?'on':'mint')}${btn('lead','Voice lead')}${btn('preset','Save')}</div>
  <small>${direct()?'Direct COND · four notes max, fifth omitted first':s.target?'FM-1 · T'+target():'App · '+label(slot())} · Drag a chord to move it</small>
  <div class="strip chords">${s.chords.map((x,i)=>`<button data-index="${i}" class="${i===progIndex?'on':''}" style="min-width:${72+Math.min(x.bars,8)*10}px">${esc(x.label)}<small>${x.bars} bar${x.bars===1?'':'s'}</small></button>`).join('')}</div>
  ${c?`<div class="panel"><div class="row">${btn('progPrev','←')}${btn('progOct:-12','− Oct')}${btn('progOct:12','+ Oct')}${btn('progNext','→')}${btn('progDel','×')}</div>
@@ -1780,7 +1784,7 @@ async function studioAction(a,b,c,i,el){
  const t=takes.find(t=>t.id===i),ch=s.chords[progIndex],sc=s.scenes[s.scene];
  if(['addPart','delPart','upPart','delChain','snapshot','clearMix'].includes(a))stopPlan();
  switch(a){
-  case 'deviceEdit':await showEditor(i===8?8:0);break;
+  case 'deviceEdit':await showEditor(i===8?8:null);break;
   case 'projects':await projects();break;
   case 'previewProject':{
    const data=await db.get(c,i),clip=data.clips.find(t=>t.id===data.state.preview);

@@ -7,11 +7,11 @@ Der aktuelle Web-Companion liegt in [docs/app](docs/app/index.html). Die [Travel
 - **Play** folgt dem FM-1 oder spielt App-Samples. Unter **Progression** kannst du Akkorde und Bassnoten bearbeiten und mit dem Transport spielen.
 - **Sample** nimmt auf, schneidet und passt Sounds ans Projekt an. **Samples → My packs** zeigt eigene Sounds und ihre Pad-Zuordnung.
 - **Arrange** verbindet 16 Patterns mit bis zu 256 Steps, 32 Scenes, Song-Reihenfolge und MIDI-Automation.
-- **Arrange → FM-1 project editor** lädt und speichert mit USB5 die Patterns der acht Spuren, Conductor, Scenes, Song, Parameter-Locks und MOD im aktuellen Hardware-Projekt. Vor dem Schreiben Wiedergabe und Aufnahme stoppen und ein Backup anlegen.
+- **Arrange → FM-1 project editor** lädt und speichert mit USB6 die Patterns der acht Spuren, Conductor, Scenes, Song, Parameter-Locks und MOD im aktuellen Hardware-Projekt. Vorab sichern und Aufnahme deaktivieren. Live sendet Noten, Locks und MOD während der Wiedergabe ins RAM. Follow FM-1 folgt Spur und Pattern. Zum Speichern stoppen. Auto-Save kann nach dem Stoppen selbst speichern.
 - **Mix** steuert die App, acht Hardware-Spuren, Kits, FX und Master. **Perform** verknüpft Aktionen über Macros.
 - Die Projektzeile öffnet Projekte, Versionen, Export und FM-1-Sicherungen. Ein Projektwechsel löst keinen Flash-Schreibvorgang aus.
 
-[Handbuch](https://similly.github.io/loom-companion/app/guide.html?lang=de) · [Bedienung, MIDI-Konfiguration, USB5 und Testanleitung](web/studio/README.md)
+[Handbuch](https://similly.github.io/loom-companion/app/guide.html?lang=de) · [Bedienung, MIDI-Konfiguration, USB6 und Testanleitung](web/studio/README.md)
 
 ## Native iPhone-App
 

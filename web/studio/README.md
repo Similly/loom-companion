@@ -18,6 +18,12 @@ USB3 can play notes, report the current scene and receive CCs. USB4 adds a snaps
 
 The project strip's **FM-1 backup** handles complete standard-device images. Save on hardware and stop first. A restore replaces all project slots and presets, asks for device confirmation and keeps a pre-restore safety copy. After restarting, reconnect and restore the bank separately. Backups and versions stay in the current browser until exported. Do not disconnect during writes.
 
+## Live editing with USB6
+
+Use the standard FM-1 build from [usb-monitor](https://github.com/Similly/fm1-loom/tree/6ffb4dfe38b0c1a218818a73a6441b8992f9e465). Disarm recording, dismiss prompts and open **Arrange → FM-1 project editor**. Live and Follow FM-1 are enabled on a normal USB6 launch. Manual track or pattern selection pins the view. Auto-scroll follows the playhead. Live sends Notes, Locks and MOD to RAM and verifies each change. Undo, Redo and Revert apply to the current page or lane. Auto-save can persist changes after stopping. Disable Live for length changes and stop before saving. Song and Scenes use stopped saves.
+
+Command 14 uses the command 12 payload with a RAM-only write. Read kind 7 returns slot, engine, transport, selection, scene, track pattern, playhead, MOD pattern and flags (dirty bit 0, auto-save bit 1). The [incremental patch](usb6.patch) applies to USB5 revision 1450ef69f4b62621fedeeee2391827bc060a8b8f. Build with `./build.sh --release 0.44-usb6`.
+
 ## Editing the current FM-1 project with USB5
 
 Back up the device first. Load a project on the FM-1, save it to a slot, stop playback, disarm recording and dismiss prompts. Open **Arrange → FM-1 project editor** or the same command under **•••**. Older firmware can still use the app sequencer. It cannot answer USB5 requests.
@@ -33,7 +39,7 @@ For the project editor apply [usb5.patch](usb5.patch) to a clean upstream checko
 
 After COND subscription the editor uses SysEx commands 11 (read), 12 (write) and 13 (reply) under the pad header. Requests include a transaction ID and an address (kind, track, two 7-bit groups for index, pattern). Writes include the previous and proposed CRC32 over address plus unpacked data, followed by the packed payload. The directory and parameter catalogue are read-only. The payload formats are defined in the patch and exercised by the simulator test.
 
-The default installer pins the experimental USB5 release. The previous USB3 installer remains at `install/usb3.html`. [User guide](https://similly.github.io/loom-companion/app/guide.html). For USB4, apply [usb4.patch](usb4.patch) to a clean `fm1-loom` checkout at `11ec22ed96e84dca00a643f6a97165a09941b3dc` with its submodules. Skip applying it if the local checkout already has the changes. Build using that repository's toolchain and `./build.sh --release 0.44-usb4`. No app launch installs firmware.
+The default installer pins the experimental USB6 release. USB5 remains at `install/usb5.html`. The previous USB3 installer remains at `install/usb3.html`. [User guide](https://similly.github.io/loom-companion/app/guide.html). For USB4, apply [usb4.patch](usb4.patch) to a clean `fm1-loom` checkout at `11ec22ed96e84dca00a643f6a97165a09941b3dc` with its submodules. Skip applying it if the local checkout already has the changes. Build using that repository's toolchain and `./build.sh --release 0.44-usb4`. No app launch installs firmware.
 
 After the existing COND subscription the app requests one strip at a time with `F0 7D 50 44 08 strip F7` (1–11). The response is `F0 7D 50 44 09 strip [cc value]… F7`. The first request subscribes to `F0 7D 50 44 0A scene F7` for the next bar (1–32, 0 clears the cue). The normal COND message confirms the active scene. Run [mixer.xy](mixer.xy) through the firmware host simulator and check for eleven strip replies, a cue for scene 3, its confirmation and a clear.
 

@@ -3,11 +3,101 @@ import * as device from './device.js';
 import * as model from './model.js';
 import * as L from './loom_samples.js';
 
-export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,transfer,initial}){
- let kind=0,t=initial,pt=0,page=0,param=-1,scene=0,step=0,oct=5,point=0,zoom=false;
+export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,transfer,initial,selected}){
+ let kind=0,t=initial??selected(),pt=0,page=0,param=-1,scene=0,step=0,oct=5,point=0,zoom=false;
  let directory,targets=[],addr,old,b,error='',verified=false;
+ let follow=initial==null,scroll=false,live=false,usb6=false,playing=false,ram=false,autosave=false;
+ let loading=false,writing=false,painting=false,disposed=false,polling,timer,history;
+ const histories=new Map();
+ const supportsLive=()=>kind===0||kind>=3;
+ const same=(a,c)=>a.length===c.length&&a.every((v,i)=>v===c[i]);
+ function remember(){
+  const key=[b[0],...addr].join();
+  history=histories.get(key);
+  if(!history||!same(history.last,b)){
+   history={base:b.slice(),last:b.slice(),undo:[],redo:[]};
+   histories.set(key,history)
+  }
+ }
+ function controls(){
+  if(!b)return '';
+  return row(supportsLive()?button('follow','Follow FM-1',follow?'on':''):'',
+   usb6&&supportsLive()?button('live','Live',live?'on':''):'',
+   usb6&&!kind?button('scroll','Auto-scroll',scroll?'on':''):'',
+   history.undo.length?button('undo','Undo'):'',
+   history.redo.length?button('redo','Redo'):'',
+   !same(history.base,b)?button('revert',kind===0?'Revert page':'Revert'):'')+
+   '<small data-state></small>'
+ }
+ function status(pos=-1){
+  const label=root.querySelector('[data-state]');
+  if(label)label.textContent=error?'Sync paused':writing?'Sending…':(usb6?'USB6':'USB5')+
+   (playing?' · Playing':'')+(live&&supportsLive()?' · Live edits go to RAM':'')+
+   (autosave?' · Auto-save after stop':'')+(ram?' · Unsaved on FM-1':'')+(pos>=0?' · Step '+(pos+1):'');
+  if(kind===0)for(const el of root.querySelectorAll?.('.roll button')||[]){
+   const i=+el.dataset.edit.split(':')[1];
+   el.classList.toggle('playhead',page*16+i===pos)
+  }
+ }
+ async function tick(){
+  if(disposed||loading||writing||painting||!b||error)return;
+  let next=selected(),pattern=pt,pos=-1;
+  if(usb6){
+   const state=await link.request(device.address(7,t));
+   if(disposed||loading||writing||painting||error)return;
+   if(state[0]!==old[0]||state[1]!==old[1])throw Error('Project or engine changed. Reload.');
+   if(playing!==!!state[2]){playing=!!state[2];draw()}
+   autosave=!!(state[8]&2);next=state[3];
+   pattern=kind===4?state[7]:state[5];
+   if(!kind&&playing&&pattern===pt)pos=state[6];
+   if(!(state[8]&1)&&ram&&!dirty()){ram=false;histories.clear();remember();draw()}
+  }
+  status(pos);
+  if(!supportsLive()||dirty())return;
+  if(follow&&next!==t&&(next<8||(!kind&&next===8))){
+   t=next;page=0;param=-1;targets=[];return sync(false,true)
+  }
+  if(follow&&pattern<8&&pattern!==pt){pt=pattern;page=0;return sync()}
+  if(scroll&&pos>=0){
+   if(page!==(pos>>4)){page=pos>>4;return sync()}
+   if(zoom&&(step>>3)!==((pos&15)>>3)){step=pos&15;draw();status(pos)}
+  }
+ }
+ function poll(){
+  polling=tick().catch(e=>{if(!disposed&&!loading&&!writing){error=e.message;draw()}})
+   .finally(()=>{if(!disposed)timer=setTimeout(poll,usb6?40:140)})
+ }
+ async function flush(){
+  if(writing||!live||!supportsLive()||!dirty()||error)return;
+  writing=true;status();
+  try{
+   await polling;
+   while(dirty()){
+    const snapshot=b.slice();
+    old=await link.save(addr,old,snapshot,true);
+    ram=true;verified=false
+   }
+  }catch(e){error=e.message+' Reload before continuing.';live=false}
+  finally{writing=false;if(!painting)draw()}
+ }
+ function changed(before){
+  if(kind===4&&b.slice(6).every(v=>v===255))b[3]=0;
+  if(!same(before,b)){
+   history.undo.push(before);if(history.undo.length>48)history.undo.shift();
+   history.redo=[];history.last=b.slice();verified=false;flush()
+  }
+ }
+ async function start(){
+  if(selected){
+   try{usb6=(await link.request(device.address(7,t))).length===9}catch{/* USB5 rejects status */}
+   if(disposed)return;
+   live=usb6
+  }
+  await sync(false,true);
+  if(selected&&!disposed)poll()
+ }
  const dirty=()=>!!b&&b.some((v,i)=>v!==old[i]);
- const discard=()=>!dirty()||confirm('Discard unsaved FM-1 edits?');
+ const discard=()=>!writing&&!loading&&(!dirty()||confirm('Discard unsaved FM-1 edits?'));
  const pick=(key,items,val)=>choose(key,items,val).replace('data-set','data-edit');
  const button=(key,label,cls='')=>`<button data-edit="${key}" class="${cls}">${label}</button>`;
  const row=(...parts)=>'<div class="row">'+parts.join('')+'</div>';
@@ -15,7 +105,7 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
  const tracks=nums(0,7,i=>'T'+(i+1)),patterns=nums(0,7,i=>'P'+(i+1));
  const scenes=()=>nums(0,31,i=>'S'+(i+1)+(directory[13+i]?'':' · empty'));
  const length=()=>b[2]||256;
- const lengthPick=()=>pick('length',nums(1,256,i=>i+' steps'),length());
+ const lengthPick=()=>live?length()+' steps':pick('length',nums(1,256,i=>i+' steps'),length());
  const existing=()=>{
   const keys=new Set();
   for(let i=45;i+2<directory.length;i+=3)if(directory[i]===t)keys.add(directory[i+1]+256*directory[i+2]);
@@ -43,8 +133,8 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
   addr=device.address(kind,t,kind===0?page:kind===2?scene:kind>=3?param:0,pt);
   old=await link.request(addr);
   if(old[0]!==directory[0]||old[1]!==directory[1])throw Error('Project changed. Reload.');
-  b=old.slice();
-  if(!kind&&b[1]!==8){
+  b=old.slice();remember();
+  if(!kind&&b[1]!==8&&page===0){
    const first=listNotes().find(n=>n>0);
    if(first)oct=Math.floor(first/12)
   }
@@ -78,7 +168,7 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
    row('Velocity',pick('vel',nums(0,127,i=>i||'Default'),b[base+4]),'Nudge',pick('nudge',nums(-12,12),b[base+6]<<24>>24))+
    row('Gate',pick('gate',nums(0,160,i=>i?(i<=64?i/4:i<=112?i-48:64+4*(i-112))+' steps':'Default'),b[base+5]))+
    (drum?'':row('Insert',pick('chord',[[-1,'App chord…'],...s.chords.map((c,i)=>[i,c.label])],-1)))+
-   '<small>Tap a cell to toggle. Step numbers select without changing notes. Save each page before moving on.</small>'
+   '<small>Tap a cell to toggle. Step numbers select without changing notes. Revert restores this page as loaded or last saved. Stop playback to save the project.</small>'
  }
  function song(){
   return row(b[2]+' / 64 parts',button('loop',b[3]?'Loop':'Once',b[3]?'on':''),button('importSong','From app'),button('copySong','To app'))+
@@ -117,14 +207,14 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
  }
  function draw(){
   const y=root.scrollTop;
-  root.innerHTML='<div class="deviceEdit stack">'+navigation()+
+  root.innerHTML='<div class="deviceEdit stack">'+navigation()+controls()+
    '<div class="row editBar">'+(b?'<b>Slot '+(b[0]+1)+(dirty()?' · Edited':verified?' · Verified':' · Loaded')+'</b>':'')+button('reload','Reload')+
-   (dirty()?button('save','Save to FM-1','primary'):'')+'</div>'+
+   (!writing&&!playing&&(dirty()||ram&&supportsLive())?button('save','Save to FM-1','primary'):'')+'</div>'+
    (error?'<p role="alert">'+esc(error)+'</p>':'')+(b?[notes,song,assignments,automation,automation][kind]():'')+'</div>';
-  root.scrollTop=y;
+  root.scrollTop=y;status();
   const svg=root.querySelector('.lanePlot');
   if(svg){
-   let prev;
+   let prev,before;
    const paint=e=>{
     const rect=svg.getBoundingClientRect(),r=Math.max(0,Math.min(1,(rect.bottom-e.clientY)/rect.height));
     const i=Math.max(0,Math.min(length()-1,Math.floor((e.clientX-rect.left)*length()/rect.width)));
@@ -133,34 +223,44 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
      b[6+j]=Math.round(prev.v+(v-prev.v)*(j-prev.i)/(i-prev.i));
     b[6+i]=v;point=i;prev={i,v};svg.innerHTML=plot()
    };
-   svg.onpointerdown=e=>{if(e.isPrimary){svg.setPointerCapture(e.pointerId);paint(e)}};
+   svg.onpointerdown=e=>{if(e.isPrimary&&!painting&&!error){painting=true;before=b.slice();svg.setPointerCapture(e.pointerId);paint(e)}};
    svg.onpointermove=e=>{if(svg.hasPointerCapture(e.pointerId))paint(e)};
-   svg.onlostpointercapture=()=>draw()
+   svg.onlostpointercapture=()=>{if(painting){painting=false;changed(before);draw()}}
   }
  }
  async function sync(save=false,follow=false){
-  error='';
+  loading=true;error='';
   try{
    await transfer(async()=>{
     root.innerHTML='<p>'+(save?'Saving and verifying… Keep USB connected.':'Reading FM-1…')+'</p>';
     if(!save)return load(follow);
     if(kind===4&&b.slice(6).every(v=>v===255))b[3]=0;
-    old=await link.save(addr,old,b);verified=true;
+    old=await link.save(addr,old,b);verified=true;ram=false;histories.clear();remember();
     if(kind===2)directory[13+scene]=1;
     if(kind>=3)directory=await link.request(device.address(5,t,kind===4?1:0,pt))
    })
   }catch(e){error=e.message;if(!save)b=null}
-  draw();if(error)root.scrollTop=0
+  loading=false;draw();if(error)root.scrollTop=0
  }
- function edit(key,val){
+ async function edit(key,val){
   const [action,a,c]=key.split(':'),i=+a,v=+val,j=3+step*7;
+  if(loading||painting)return;
+  if(writing&&['save','reload','kind','track','pattern','page','param','live'].includes(action))return draw();
+  if(error&&action!=='reload'&&error.includes('Reload'))return;
   error='';
+  if(action==='follow'){follow=!follow;return draw()}
+  if(action==='scroll'){scroll=!scroll;return draw()}
+  if(action==='live'){if(!dirty())live=!live;else error='Save or reload before enabling Live.';return draw()}
   if(action==='save'){
+   loading=true;await polling;loading=false;
    if(confirm('Save '+names[kind]+' to FM-1 slot '+(b[0]+1)+'? This also saves all other pending changes in the current hardware project.'))return sync(true);
    return
   }
   if(['reload','kind','track','pattern','scene','page','param'].includes(action)){
    if(!discard())return draw();
+   if(['track','pattern'].includes(action))follow=false;
+   if(action==='page')scroll=false;
+   loading=true;await polling;loading=false;
    if(action==='kind'){kind=i;t=kind===1||kind===2||t>7?0:t;page=pt=0;param=-1;targets=[]}
    if(action==='track'){t=v;param=-1;targets=[]}
    if(action==='pattern')pt=v;
@@ -170,7 +270,14 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
    root.scrollTop=0;return sync(false,action==='kind'||action==='track')
   }
   if(!b)return;
+  if(action==='undo'||action==='redo'){
+   const stack=history[action];if(!stack.length)return;
+   history[action==='undo'?'redo':'undo'].push(b.slice());b=stack.pop();
+   history.last=b.slice();verified=false;flush();return draw()
+  }
+  const before=b.slice();
   switch(action){
+   case 'revert':b=history.base.slice();break;
    case 'length':b[2]=v;point=Math.min(point,v-1);break;
    case 'zoom':zoom=!zoom;break;
    case 'half':step=step<8?8:0;break;
@@ -229,9 +336,9 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
     for(let k=0;k<length();k++)b[6+k]=Math.round(b[4]+(b[5]-b[4])*values[Math.floor(k*values.length/length())]/127)
    }break
   }
-  draw();if(error)root.scrollTop=0
+  changed(before);draw();if(error)root.scrollTop=0
  }
  root.onclick=e=>{const el=e.target.closest('button[data-edit]');if(el)edit(el.dataset.edit)};
  root.onchange=e=>{if(e.target.matches('select[data-edit]'))edit(e.target.dataset.edit,e.target.value)};
- return {start:()=>sync(false,true),dirty,discard,dispose(){root.onclick=root.onchange=null}}
+ return {start,dirty:()=>writing||dirty(),discard,dispose(){disposed=true;clearTimeout(timer);root.onclick=root.onchange=null}}
 }

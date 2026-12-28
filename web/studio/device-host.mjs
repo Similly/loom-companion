@@ -50,3 +50,14 @@ const roundtrip=run(send(frame(60,a,old[6],lane))+'reboot\n'+boot+check+
 assert.deepEqual(decode(roundtrip[1],a),lane);
 assert.deepEqual(decode(roundtrip[3],a),empty);
 console.log('Corrupt write rejected, MOD step 256 and lane removal verified');
+
+const notes=objects[0],status=address(7,1);
+const liveWrite=i=>send(frame(80+i,objects[i],old[i],edits[i],true));
+const live=run('tap PLAY\nwait 100\n'+send(frame(70,status))+liveWrite(0)+liveWrite(0)+
+ send(frame(71,notes))+liveWrite(5)+liveWrite(6)+liveWrite(1)+writes[3]+
+ 'tap PLAY\nwait 100\nreboot\n'+boot+send(frame(72,notes)));
+assert.deepEqual(live.map(d=>d[6]),[0,0,3,0,0,0,6,2,0]);
+assert.equal(decode(live[0],status)[2],1);
+assert.deepEqual(decode(live[3],notes),edits[0]);
+assert.deepEqual(decode(live[8],notes),old[0]);
+console.log('USB6 playback, RAM edits, conflicts, length guard and reboot verified');

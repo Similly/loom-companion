@@ -59,14 +59,35 @@ export function destinations(pads,bank,n){
  const free=order.filter(empty);
  return free.length>=n?free.slice(0,n):[]
 }
+// Keep the lowest voice within a tritone of the first chord, even across loops.
+export function smoothNotes(notes,previous,anchor){
+ if(!previous.length||!notes.length)return notes;
+ const score=values=>values.reduce((sum,v,i)=>sum+Math.abs(v-(previous[i]??v)),0)*10
+  +Math.abs(values[0]-anchor);
+ let best=notes,cost=Math.abs(notes[0]-anchor)<=6&&notes.every(n=>n>0&&n<128)?score(notes):Infinity;
+ for(const n of notes){
+  const low=n+12*Math.round((anchor-n)/12);
+  for(const bass of [low,low-12]){
+   if(bass<1||Math.abs(bass-anchor)>6)continue;
+   const candidate=[];
+   for(const pitch of notes){
+    let value=bass+((pitch-bass)%12+12)%12;
+    while(candidate.includes(value))value+=12;
+    candidate.push(value)
+   }
+   candidate.sort((a,b)=>a-b);
+   if(candidate.at(-1)>127)continue;
+   const distance=score(candidate);
+   if(distance<cost){best=candidate;cost=distance}
+  }
+ }
+ return best
+}
 export function lead(chords){
  let prev=[];
+ const anchor=chords[0]?.notes[0];
  return chords.map(c=>{
-  const notes=c.notes.map((n,i)=>{
-   const ref=prev[i]??n;
-   return n+12*Math.round((ref-n)/12)
-  }).sort((a,b)=>a-b);
-  if(notes.every(n=>n>0&&n<128)&&new Set(notes).size===notes.length)prev=notes;else prev=c.notes;
+  prev=smoothNotes(c.notes,prev,anchor);
   return {...c,notes:prev}
  })
 }

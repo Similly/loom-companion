@@ -35,3 +35,22 @@ test('grid interpolation, voice leading and device backup checksum',()=>{
  const joined=PB.join(img,[{tag:'LSMP',data}]);assert.deepEqual(PB.split(joined).sections[0].data,data);
  joined[28]++;assert.throws(()=>PB.split(joined));
 });
+test('smooth chords stay in register through ascending and descending loops',()=>{
+ const tonic=[48,52,55],fourth=[53,57,60],fifth=[55,59,62];
+ for(const loop of [[tonic,fourth,fifth],[tonic,fifth,fourth]]){
+  const chords=Array(100).fill(loop).flat().map(notes=>({notes}));
+  const result=m.lead(chords);
+  result.forEach(({notes},i)=>{
+   assert.deepEqual(notes,result[i%3].notes);
+   if(i%3===0)assert.deepEqual(notes,tonic);
+   assert.deepEqual(notes.map(n=>n%12).sort(),chords[i].notes.map(n=>n%12).sort())
+  })
+ }
+});
+test('repeating a ninth preserves its extension and a fresh octave starts independently',()=>{
+ const ninth=[48,52,55,59,62];
+ assert.deepEqual(m.smoothNotes(ninth,ninth,48),ninth);
+ const higher=ninth.map(n=>n+12);
+ assert.deepEqual(m.smoothNotes(higher,[],undefined),higher);
+ assert.deepEqual(m.smoothNotes([53,57,60],[48,52,55],48),[48,53,57])
+});
