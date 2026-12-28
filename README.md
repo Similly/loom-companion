@@ -5,7 +5,7 @@
 Der aktuelle Web-Companion liegt in [docs/app](docs/app/index.html). Die [Travel Edition](docs/app/travel.html) enthält die gleiche App mit 400 ausgewählten Sounds in einer Datei. Die ältere Web-App unter `web/` bleibt separat.
 
 - **Play** folgt dem FM-1 oder spielt App-Samples. Unter **Progression** kannst du Akkorde und Bassnoten bearbeiten und mit dem Transport spielen.
-- **Sample** nimmt auf, schneidet und passt Sounds ans Projekt an. **Samples → My packs** zeigt eigene Sounds und ihre Pad-Zuordnung.
+- **Sample** nimmt auf, schneidet und passt Sounds ans Projekt an. **Library** öffnet die Soundsammlung, **Mine** zeigt eigene Takes und ihre Pad-Zuordnung. Ziehe an der Wellenform zum Kürzen oder spiele in **Chop** die Slices vor dem Laden an.
 - **Arrange** verbindet 16 Patterns mit bis zu 256 Steps, 32 Scenes, Song-Reihenfolge und MIDI-Automation.
 - **Arrange → FM-1 project editor** lädt und speichert mit USB6 die Patterns der acht Spuren, Conductor, Scenes, Song, Parameter-Locks und MOD im aktuellen Hardware-Projekt. Vorab sichern und Aufnahme deaktivieren. Live sendet Noten, Locks und MOD während der Wiedergabe ins RAM. Follow FM-1 folgt Spur und Pattern. Zum Speichern stoppen. Auto-Save kann nach dem Stoppen selbst speichern.
 - **Mix** steuert die App, acht Hardware-Spuren, Kits, FX und Master. **Perform** verknüpft Aktionen über Macros.

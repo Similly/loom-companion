@@ -33,11 +33,11 @@ export class WaveView {
    * @param {number} end Selection end (exclusive).
    */
   set(x, start, end, cuts = this.cuts) {
+    if (this.x !== x) this.env = null;
     this.x = x;
     this.start = start;
     this.end = end;
     this.cuts = cuts;
-    this.env = null;
     this.draw();
   }
 
@@ -88,7 +88,7 @@ export class WaveView {
    * @param {number} s The sample tapped.
    */
   toggleCut(s) {
-    const perPx = this.x.length / Math.max(1, this.canvas.clientWidth), near = 14 * perPx;
+    const perPx = this.x.length / Math.max(1, this.canvas.clientWidth), near = Math.min(12 * perPx, (this.end - this.start) / ((this.cuts?.length || 1) * 2.5));
     const cuts = (this.cuts || [this.start]).filter((c) => c >= this.start && c < this.end);
     if (!cuts.length || cuts[0] !== this.start) cuts.unshift(this.start);
     const hit = cuts.findIndex((c, i) => i > 0 && Math.abs(c - s) <= near);
@@ -108,7 +108,7 @@ export class WaveView {
    */
   move(ev) {
     if (!this.drag) return;
-    const s = this.sampleAt(ev), minLen = 64;
+    const s = this.sampleAt(ev), minLen = Math.min(64, this.end - this.start);
     if (this.drag === "start") this.start = Math.max(0, Math.min(s, this.end - minLen));
     else this.end = Math.min(this.x.length, Math.max(s, this.start + minLen));
     this.draw();

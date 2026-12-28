@@ -42,7 +42,7 @@ function tell(text){
 }
 const safe=fn=>async(...args)=>{try{return await fn(...args)}catch(e){console.error(e);tell(e.message||String(e))}};
 function open(title,html,id=''){
- modal=id;$('#title').textContent=title;body.innerHTML=html;body.scrollTop=0;
+ modal=id;sheet.querySelector('[data-do="close"]').textContent=id==='edit'?'Close':'Done';$('#title').textContent=title;body.innerHTML=html;body.scrollTop=0;
  if(!sheet.open)sheet.showModal()
 }
 let deviceEditor;
@@ -61,6 +61,10 @@ async function showEditor(initial){
  await deviceEditor.start()
 }
 function close(){
+ if(sheet.open&&modal==='edit'){
+  const original=takes.find(t=>t.id===edit.id);
+  if(original&&['start','end','root','loop','bars','name','cuts'].some(k=>String(edit[k])!==String(original[k]))&&!confirm('Discard unsaved sample edits?'))return
+ }
  if(busy||deviceEditor&&!deviceEditor.discard())return;
  soundsUI.exit();deviceEditor?.dispose();deviceEditor=null;
  if(modal==='progression'&&!progressOn)quietProgression();sheet.close();modal='';stopPreview();document.body.append(notice)}
@@ -124,7 +128,9 @@ async function audio(){
  })();
  await startup
 }
-function stopPreview(){pendingPreview=null;if(preview){preview.onended=null;preview.stop();preview=null}}
+function stopPreview(){
+ const play=$('[data-do="hearClip"]');if(play)play.textContent='▶';
+ pendingPreview=null;if(preview){preview.onended=null;preview.stop();preview=null}}
 function listen(t,k=null,loop=false,speed=1,level=1){
  stopPreview();const [a,b]=bounds(t,k),buf=ctx.createBuffer(1,b-a,t.sr);
  buf.copyToChannel(t.samples.subarray(a,b),0);
@@ -196,13 +202,13 @@ function sources(){
  ${field('Look back',choose('seconds',nums(2,30,i=>i+' s'),seconds))}${btn('seconds','Save last seconds')} ${btn('import','Import audio')}</div>`,'sources')
 }
 let seconds=8;
-function capture(kind,bars=0,target=free()){
+function capture(kind,bars=0,target=destination()){
  if(recording){tell('Finish your recording first');return}
  if(source!=='App mix'&&!stream){sources();return}
  if(target==null){tell('No free pad');return}
  if(bars&&!running){tell('Start playback and wait for the downbeat.');return}
  const m={slot:target,bars,left:bars,name:kind};
- if(kind==='Skip Back'){recording={...m,saving:true};post('skip',{...m,seconds:bars?0:seconds});return}
+ if(kind==='Skip Back'){recording={...m,saving:true};recordStatus();post('skip',{...m,seconds:bars?0:seconds});return}
  recording=m;post('record',m);recordStatus()
 }
 function finish(){
@@ -215,7 +221,11 @@ function recordStatus(){
  for(const el of $$('[data-do="record"],[data-do="resample"]')){
   el.classList.toggle('on',!!recording);el.textContent=recording?(recording.saving?'Saving…':recording.bars?'Cancel':'■ Stop'):el.dataset.do==='record'?'● REC':'Resample'
  }
- if($('#recTime'))$('#recTime').textContent=recording?recording.name+' · '+label(recording.slot):''
+ if($('#recTime'))$('#recTime').textContent=recording?(recording.bars?'Bars':recording.name):'';
+ if($('#recTarget')){
+  $('#recTarget').textContent='→ '+(recording?label(recording.slot):targetName());
+  for(const el of $$('.capture button:not([data-do="record"]),.capture select'))el.disabled=!!recording
+ }
 }
 function ext(){return !!hw.link&&s.follow}
 function halt(pause=false){
@@ -496,7 +506,7 @@ function options(){
  <p>Direct COND uses root position and up to four notes. Set key and scale on the FM-1 when connected.</p>${btn('panic','Stop held notes')}`,'options')
 }
 
-function banks(){return `<div class="row bank">${btn('samples','Samples','orange')}${list(4,k=>btn('bank:'+k,letters[k],k===s.bank?'mint':''))}${btn('move',moving?'✓':'⇄',moving?'on':'','aria-label="Arrange pads"')}</div>`}
+function banks(library=true){return `<div class="row bank">${library?btn('samples','Samples','orange'):''}${list(4,k=>btn('bank:'+k,letters[k],k===s.bank?'mint':''))}${btn('move',moving?'✓':'⇄',moving?'on':'','aria-label="Arrange pads"')}</div>`}
 function padName(i){
  const p=s.pads[i],t=take(i);return t?esc(t.name)+(p.slice!=null?' · '+(p.slice+1):''):'Empty'
 }
@@ -504,17 +514,57 @@ function pads(remote){
  const t=remote?track():null,count=t?.engine===8?11:t?.engine===7?Math.max(0,Math.min(16,t.count-slicePage*16)):16;
  return `<div class="grid pads">${list(count,j=>{
   const k=count===16?(3-(j>>2))*4+j%4:j,i=s.bank*16+k,p=s.pads[i];
-  const title=!remote?padName(i):t?.engine===8?kit[k]:t?.engine===7?'Slice '+(slicePage*16+k+1):L.noteName(padNote(k));
+  const title=!remote?(tab===1&&p.slice!=null?'Slice '+(p.slice+1):padName(i)):t?.engine===8?kit[k]:t?.engine===7?'Slice '+(slicePage*16+k+1):L.noteName(padNote(k));
   return `<button data-pad="${i}" style="--t:${colors[k%4]}" class="pad ${remote||p.take?'loaded':''} ${slot()===i||from===i?'selected':''}"><small>${remote?'N '+padNote(k):label(i)}</small><b>${remote||p.take?title:'＋'}</b><small>${remote?s.layer?padName(i):'FM-1':p.take?p.mute?'Muted':p.mode:''}</small></button>`
  })}</div>`
 }
-const actions=()=>`<div class="row tools">${btn('assign','Assign')}${btn('sound','Sound')}${btn('edit','Chop')}${btn('takes','Takes')}</div>`;
+const destination=()=>model.emptyPad(pad())?slot():free();
+const targetName=()=>destination()==null?'Full':label(destination());
+function sampleFocus(){
+ const t=take(slot());
+ if(moving)return '<div class="emptyWave">'+(from==null?'Tap a source pad':label(from)+' → Choose a destination')+'</div>';
+ if(!t)return '<div class="emptyWave"><b>'+label(slot())+' · Empty</b>Hold an empty pad to record or tap to choose a sound</div>';
+ const [a,b]=bounds(t,pad().slice);
+ return `<div class="row">${btn('assign',label(slot())+' · '+padName(slot())+' ⌄','grow ell clipName')}
+ <small>${((b-a)/t.sr).toFixed(2)} s${t.bpm?' · '+Math.round(t.bpm)+' BPM':''}</small>
+ ${btn('expandWave','⛶','','aria-label="Expand waveform"')}</div>
+ <canvas aria-label="Drag to trim or double tap to expand"></canvas>
+ <div class="row clipTools">${btn('hearClip','▶','mint','aria-label="Preview sample"')}${btn('trimClip','Trim')}${btn('edit','Chop')}${btn('smart:'+t.id,'Fit')}${btn('sound','FX')}${btn('clipMore','•••','','aria-label="Sample options"')}</div>`
+}
+function mountClip(){
+ const canvas=$('#clip canvas'),t=take(slot());
+ if(!canvas||!t)return;
+ const [start,end]=bounds(t,pad().slice);
+ let draft,last=0,origin;
+ const view=new WaveView(canvas,(a,b)=>{draft={start:a,end:b}});
+ view.set(t.samples,start,end);
+ canvas.onpointerdown=e=>{origin=e.clientX;draft=null};
+ canvas.onpointercancel=()=>view.set(t.samples,start,end);
+ canvas.onpointerup=e=>{
+  view.set(t.samples,start,end);
+  if(draft&&Math.abs(e.clientX-origin)>4){
+   editor(t,false,pad().slice==null?draft:null);last=0
+  }
+ };
+ canvas.onclick=()=>{
+  if(last&&performance.now()-last<330){editor(t,false,null,true);last=0}
+  else last=performance.now()
+ }
+}
 function sampler(){
- return `<div class="row panel">${btn('sources','<small>SOURCE ⌄</small>'+source)}<div class="grow"><meter max="1"></meter><small id="recTime"></small></div>${btn('record','● REC','orange')}</div>
- <div class="row">${choose('bars',[1,2,4,8].map(n=>[n,n===1?'1 bar':n+' bars']),s.bars)}
- ${btn('skip','↶ Skip Back','orange')}${btn('freeze','❄ Freeze','orange')}</div>
- ${banks()}${pads(false)}
- <div class="hint">${moving?from==null?'Tap a source pad':label(from)+' → Choose a destination':'Hold an empty pad to record · Tap to assign'}</div>${actions()}`
+ return `<section class="sampleDeck">
+ <div class="row sampleTop">${btn('samples','Library','grow orange')}${btn('mine','Mine','grow')}${btn('import','Import','grow')}</div>
+ <section class="panel" id="clip">${sampleFocus()}</section>
+ ${banks(false)}${pads(false)}
+ <section class="panel capture">
+ <div class="row">${btn('sources',source+' ⌄','ell','aria-label="Source · '+source+'"')}<meter class="grow" max="1"></meter><small id="recTime"></small><b id="recTarget">→ ${targetName()}</b></div>
+ <div class="row">${choose('bars',[1,2,4,8].map(n=>[n,n===1?'1 bar':n+' bars']),s.bars,'Capture length')}
+ ${btn('skip','↶ Last','orange','aria-label="Save previous bars"')}${btn('record','● REC','primary')}${btn('freeze','Next →','orange','aria-label="Record next bars"')}</div>
+ </section></section>`
+}
+function clipOptions(){
+ const t=take(slot());
+ open(label(slot())+' · Options','<div class="grid" style="--cols:2">'+btn('sound','Sound settings')+btn('labTake:'+t.id,'Vocal Lab')+btn('wav:'+t.id,'Save WAV')+btn('assign','Replace sound')+btn('takes','Manage takes')+btn('clearPad','Clear pad','orange')+'</div>','clipOptions')
 }
 const landscape=matchMedia('(orientation:landscape) and (max-height:540px)');
 // Saved per browser, independently of music sessions and their exports.
@@ -659,6 +709,7 @@ function render(){
  $('nav').innerHTML=[0,1,2,4,3].map(i=>btn('tab:'+i,`<svg viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${tabs[i]}`,tab===i?'active':'')).join('');
  main.classList.toggle('melodic',tab===0&&layout()!=='Pads');
  transport();statusLine();main.innerHTML=[play,sampler,arrange,perform,mix][tab]();
+ if(tab===1)mountClip();
  if(widePlay()&&$('.readout'))main.append($('.readout'));
  recordStatus()
 }
@@ -666,6 +717,12 @@ function go(k){release(true);if(k===2&&tab!==2)arrPage="Steps";tab=k;full=false;
 function select(i){
  s.sel=i%16;
  $$('.pad').forEach(el=>el.classList.toggle('selected',+el.dataset.pad===i));
+ if(tab===1&&$('#clip')){
+  stopPreview();
+  $('#clip').innerHTML=sampleFocus();recordStatus();
+  const canvas=$('#clip canvas');
+  if(canvas)requestAnimationFrame(()=>{if(canvas.isConnected)mountClip()})
+ }
  if($('#choice'))$('#choice').innerHTML=label(i)+' · '+padName(i)+' ⌄';
  save(false)
 }
@@ -688,7 +745,8 @@ async function samples(){
  soundsUI.open()
 }
 function assignMenu(){
- open('Assign '+label(slot()),`<div class="row">${btn('samples','Samples','primary')}${btn('import','Import')}${btn('clearPad','Clear pad')}</div>
+ open('Assign '+label(slot()),`<div class="row">${btn('samples','Library','primary')}${btn('import','Import')}${take(slot())?btn('clearPad','Clear pad'):btn('startTake','● Record','orange')}</div>
+ <div class="row"><b>Mine</b>${btn('mine','All takes ⌄')}</div>
  ${takes.map(t=>`<div class="row item">${btn('listen:'+t.id,'▶','orange')}${btn('load:'+t.id,esc(t.name),'ell grow')}${t.cuts.length>1?btn('sliceMenu:'+t.id,t.cuts.length+' slices'):''}</div>`).join('')}`,'assign')
 }
 function takeList(){
@@ -711,34 +769,63 @@ async function importAudio(f){
  if(same){smart(same);return tell('Already in this project')}
  const t=await create(samples,buf.sampleRate,f.name.replace(/\.[^.]+$/,''));analyze(t);smart(t)
 }
-function editor(t){
- if(!t)return assignMenu();stopPreview();edit={...t,cuts:[...t.cuts]};zoom=1;editPage=0;tapStart=-1;gridBpm=t.bars?240*t.bars*t.sr/(t.end-t.start):bpm||s.tempo;
- open('Sample editor',`<div class="row"><input id="takeName" class="grow" value="${esc(t.name)}" aria-label="Take name">${btn('saveEdit','Save','primary')}</div>
- <div class="wavebox"><canvas></canvas></div><div id="duration" class="hint"></div>
- <div class="row">${btn('audition','▶ Preview')}${btn('stopPreview','■')}${btn('trim','Trim silence')}${btn('whole','Full')}</div>
- ${range('zoom','Zoom',1,1,16)}<div class="row"><label>Start <input style="width:100%" type="number" id="start" min="0"></label><label>End <input style="width:100%" type="number" id="end" min="1"></label></div>
- <div class="panel stack"><div class="row"><h3>Chop</h3>${btn('cutMode','Tap to cut','mint')}${btn('even:1','Reset')}</div>
- <div class="row">${[4,8,16,32].map(n=>btn('even:'+n,n)).join('')}${btn('auto','Auto')}${btn('tap','Tap ▶')}</div>
+function editor(t,chop=true,draft=null,large=false){
+ if(!t)return assignMenu();
+ stopPreview();edit={...t,...draft,cuts:[...t.cuts]};zoom=1;editPage=0;tapStart=-1;
+ gridBpm=t.bars?240*t.bars*t.sr/(t.end-t.start):bpm||s.tempo;
+ const shared=s.pads.filter(p=>p.take===t.id).length;
+ open(shared>1?'Edit take · '+shared+' pads':'Sample editor',`<div class="row"><input id="takeName" class="grow" value="${esc(t.name)}" aria-label="Take name">${btn('saveEdit','Save','primary')}</div>
+ <div class="row editModes">${btn('modeTrim','Trim','grow')}${btn('modeChop','Chop','grow')}${btn('audition','▶ Preview','grow')}${btn('stopPreview','■','','aria-label="Stop preview"')}</div>
+ <div class="wavebox ${large?'bigWave':''}"><canvas></canvas></div><div id="duration" class="hint"></div>
+ <div id="trimTools" class="stack">
+ <div class="hint">Drag the edges to trim the take</div>
+ <div class="row">${btn('trim','Trim silence','grow')}${btn('whole','Full','grow')}</div>
+ <div class="row"><label>Start <input style="width:100%" type="number" id="start" min="0"></label><label>End <input style="width:100%" type="number" id="end" min="1"></label></div></div>
+ <div id="chopTools" class="stack">
+ <div class="row">${btn('auto','Auto','grow')}${[4,8,16].map(n=>btn('even:'+n,n,'grow')).join('')}${btn('even:1','Reset')}</div>
+ <div class="hint">Tap the wave to add or remove a cut</div>
+ <div id="slices" class="grid"></div><div id="sliceGroup"></div>
+ ${btn('distribute','Load slices','mint')}
+ </div>
+ <details class="fineEdit"><summary>Precision &amp; playback</summary>
+ ${range('zoom','Zoom',1,1,16)}<div id="fine"></div>
+ <div class="row">${btn('even:32','32 slices')}${btn('tap','Tap ▶')}${btn('split','Split into takes')}</div>
  ${range('sensitivity','Sensitivity',sensitivity,0,1,.01)}
  ${range('gridBpm','Grid BPM',Math.round(gridBpm),30,320)}
  <div class="row">${[4,1,.5,.25].map(n=>btn('grid:'+n,n===4?'1 bar':'1/'+(4/n))).join('')}</div>
- <div id="slices" class="grid"></div><div id="fine"></div>
- <div class="row">${btn('split','Split into takes')}${btn('distribute','Assign slices to pads','mint')}</div><div id="sliceGroup"></div></div>
- <div class="panel">${range('edit.root','Root note',t.root,0,127)}${btn('pitch','Detect root')}${check('edit.loop','Loop sample',t.loop)}${range('edit.bars','Bars',t.bars,0,16)}</div>
+ ${range('edit.root','Root note',t.root,0,127)}${btn('pitch','Detect root')}${check('edit.loop','Loop sample',t.loop)}${range('edit.bars','Bars',t.bars,0,16)}</details>
  <div class="row">${btn('smart:'+t.id,'Fit')}${btn('assignEdit','Assign '+label(slot()))}${btn('bankAdd','Add to FM-1 bank')}</div>`,'edit');
- wave=new WaveView($('canvas'),(a,b)=>{edit.start=a;edit.end=b;setCuts(edit.cuts)},setCuts);
- wave.sliceMode=true;setCuts(t.cuts);
+ wave=new WaveView($('#body canvas'),(a,b)=>{edit.start=a;edit.end=b;setCuts(edit.cuts.slice(1))},setCuts);
+ editMode(chop);setCuts(t.cuts.slice(1));
  $('#takeName').oninput=e=>edit.name=e.target.value;
  for(const id of ['start','end'])$('#'+id).onchange=e=>{
-  edit[id]=clamp(Math.round(+e.target.value),id==='start'?0:edit.start+1,id==='start'?edit.end-1:t.samples.length);setCuts(edit.cuts)
+  edit[id]=clamp(Math.round(+e.target.value),id==='start'?0:edit.start+1,id==='start'?edit.end-1:t.samples.length);setCuts(edit.cuts.slice(1))
  }
+}
+function editMode(chop){
+ wave.sliceMode=chop;
+ $('#trimTools').hidden=chop;$('#chopTools').hidden=!chop;
+ for(const mode of ['modeTrim','modeChop']){
+  const active=chop===(mode==='modeChop'),el=body.querySelector('[data-do="'+mode+'"]');
+  el.classList.toggle('mint',active);el.setAttribute('aria-pressed',active)
+ }
+ wave.setCuts(chop?edit.cuts:null)
+}
+function slicePads(){
+ const first=editPage*16,count=Math.min(16,edit.cuts.length-first);
+ const dest=model.destinations(s.pads,s.bank,count);
+ $('#slices').innerHTML=list(count,k=>btn('slice:'+(first+k),String(first+k+1).padStart(2,'0'),'sliceKey','style="--t:'+colors[k%4]+'"'));
+ const load=body.querySelector('[data-do="distribute"]');
+ load.textContent=dest.length?'Load '+count+(count===1?' slice':' slices')+' → '+label(dest[0])+(count>1?' … '+label(dest.at(-1)):''):'Free '+count+' pads to load slices';
+ load.disabled=!dest.length
 }
 function setCuts(points){
  const t=edit;t.cuts=[...new Set([t.start,...(points||[])])].filter(v=>v>=t.start&&v<t.end).sort((a,b)=>a-b).slice(0,32);
- wave.set(t.samples,t.start,t.end,t.cuts);$('#start').value=t.start;$('#end').value=t.end;
+ wave.set(t.samples,t.start,t.end,wave.sliceMode?t.cuts:null);$('#start').value=t.start;$('#end').value=t.end;
  $('#duration').textContent=((t.end-t.start)/t.sr).toFixed(3)+' s · '+t.sr+' Hz · '+t.cuts.length+' slices';
- $('#slices').innerHTML=t.cuts.map((n,k)=>btn('slice:'+k,'SL '+(k+1))).join('');
+
  if(t.cuts.length<=16)editPage=0;
+ slicePads();
  $('#sliceGroup').innerHTML=t.cuts.length>16?choose('editPage',[[0,'Slices 1–16'],[1,'Slices 17–'+t.cuts.length]],editPage):'';
  $('#fine').innerHTML=''
 }
@@ -765,15 +852,17 @@ async function editAction(a,b){
  switch(a){
   case 'saveEdit':await saveEdit();close();break;
   case 'audition':tapStart=-1;playWave();break;
-  case 'cutMode':wave.sliceMode=!wave.sliceMode;$('[data-do="cutMode"]').textContent=wave.sliceMode?'Tap to cut':'Drag trim';break;
-  case 'whole':edit.start=0;edit.end=edit.samples.length;setCuts(edit.cuts);break;
-  case 'trim':[edit.start,edit.end]=dsp.soundBounds(edit.samples,edit.sr);setCuts(edit.cuts);break;
+  case 'modeTrim':case 'modeChop':editMode(a==='modeChop');break;
+  case 'whole':edit.start=0;edit.end=edit.samples.length;setCuts(edit.cuts.slice(1));break;
+  case 'trim':[edit.start,edit.end]=dsp.soundBounds(edit.samples,edit.sr);setCuts(edit.cuts.slice(1));break;
   case 'even':setCuts(dsp.evenSlices(edit.start,edit.end,+b));break;
   case 'grid':setCuts(Array.from({length:32},(_,j)=>edit.start+Math.round(j*edit.sr*60/gridBpm*(+b))));break;
   case 'auto':setCuts(dsp.detectOnsets(edit.samples,edit.sr,{from:edit.start,to:edit.end,sensitivity}));break;
   case 'tap':if(!preview||tapStart<0){playWave();tapStart=preview.started}else setCuts([...edit.cuts,Math.round(edit.start+(ctx.currentTime-tapStart)*edit.sr)]);break;
   case 'slice':{
-   const i=+b;tapStart=-1;playWave(i);$('#fine').innerHTML=i?range('marker.'+i,'Cut '+(i+1),edit.cuts[i],edit.cuts[i-1]+1,(edit.cuts[i+1]??edit.end)-1):'';break
+   const i=+b;tapStart=-1;playWave(i);
+   for(const el of $$('.sliceKey'))el.classList.toggle('playing',el.dataset.do==='slice:'+i);
+   $('#fine').innerHTML=i?range('marker.'+i,'Cut '+(i+1),edit.cuts[i],edit.cuts[i-1]+1,(edit.cuts[i+1]??edit.end)-1):'';break
   }
   case 'pitch':{
    const hz=dsp.detectPitch(edit.samples.subarray(edit.start,edit.end),edit.sr);if(!hz){tell('No clear pitch');break}
@@ -1031,6 +1120,10 @@ function movePad(i){
 }
 function pointer(e){
  const el=e.target.closest('[data-pad],[data-step],[data-key],[data-chord],[data-fx],.wheel,.xy');
+ if(sheet.open&&modal==='edit'&&e.target.closest('.sliceKey')&&e.button===0){
+  const key=e.target.closest('.sliceKey');
+  key.played=true;safe(async()=>{await audio();if(key.isConnected&&modal==='edit')await editAction('slice',key.dataset.do.split(':')[1])})();return
+ }
  if(!el||busy||sheet.open||e.button>0)return;
  e.preventDefault();
  if(notice.textContent.startsWith('Connected ·'))notice.textContent='';
@@ -1050,8 +1143,9 @@ function pointer(e){
   if(moving&&!remote){h.end=cancel=>{if(!cancel)movePad(i)};return}
   if(!remote)select(i);
   if(!remote&&!take(i)){
+   el.chooseSound=false;
    const timer=setTimeout(()=>when(()=>{if(!recording){capture('Take',0,i);h.capturing=recording?.slot===i}}),310);
-   h.end=cancel=>{clearTimeout(timer);if(h.capturing)finish();else if(!cancel&&!recording)assignMenu()};return
+   h.end=cancel=>{clearTimeout(timer);if(h.capturing)finish();else if(!cancel&&!recording)el.chooseSound=true};return
   }
   el.classList.add('held');
   const ch=track()?.ch||s.target,n=padNote(i%16),local=!remote||s.layer;
@@ -1109,12 +1203,12 @@ function setValue(el,draw){
   try{localStorage.setItem('loom-camera',val)}catch{tell('Camera preference applies until you close the page.')}
   return
  }
- if(k==='zoom'){$('canvas').style.width=num*100+'%';return}
+ if(k==='zoom'){$('#body canvas').style.width=num*100+'%';return}
  if(k==='edit'){edit[part]=typeof val==='boolean'?val:num;return}
- if(k==='marker'){edit.cuts[+part]=num;wave.setCuts(edit.cuts);return}
+ if(k==='marker'){edit.cuts[+part]=num;wave.setCuts(wave.sliceMode?edit.cuts:null);return}
  if(k==='sensitivity'){sensitivity=num;return}
  if(k==='gridBpm'){gridBpm=num;return}
- if(k==='editPage'){editPage=num;return}
+ if(k==='editPage'){editPage=num;slicePads();return}
  if(k==='quality'){quality=num;hardware();return}
  if(k==='seconds'){seconds=num;return}
  if(['source','device','channelInput'].includes(k)){
@@ -1143,7 +1237,13 @@ function setValue(el,draw){
 document.addEventListener('input',e=>{if(e.target.matches('input[type=range][data-set]'))setValue(e.target,false)});
 document.addEventListener('change',e=>{if(e.target.matches('[data-set]'))setValue(e.target,true)});
 document.addEventListener('click',safe(async e=>{
+ // Wait for click so a touch cannot activate a row in the newly opened sheet.
+ const empty=e.target.closest('[data-pad]');
+ if(empty&&!busy&&!sheet.open&&!moving&&!recording&&!take(+empty.dataset.pad)&&(empty.chooseSound||(!e.detail&&!(tab===0&&s.target)))){
+  empty.chooseSound=false;if(slot()!==+empty.dataset.pad)select(+empty.dataset.pad);assignMenu();return
+ }
  const el=e.target.closest('[data-do]');if(!el||busy)return;
+ if(el.played&&e.detail){el.played=false;return}
  const [a,b,c]=el.dataset.do.split(':'),i=+b,t=takes.find(t=>t.id===i);
  if(a==='close'){close();return}
  if(!projectId&&a!=='more'&&a!=='exportSession')return tell('Waiting for project storage');
@@ -1197,6 +1297,14 @@ document.addEventListener('click',safe(async e=>{
   case 'unmute':solos=[];s.pads.forEach(p=>p.mute=false);change();break;
   case 'sources':if(!recording)sources();else tell('Stop recording first');break;
   case 'enable':if(stream){disableInput();channel=0;post('source',{source,channel});sources()}else await enableInput();break;
+  case 'hearClip':{
+   if(preview){stopPreview();el.textContent='▶';break}
+   listen(take(slot()),pad().slice);el.textContent='■';
+   preview.onended=()=>{preview=null;el.textContent='▶'};break
+  }
+  case 'clipMore':clipOptions();break;
+  case 'trimClip':case 'expandWave':editor(take(slot()),false,null,a==='expandWave');break;
+  case 'startTake':close();capture('Take');break;
   case 'record':recording?finish():capture('Take');break;
   case 'resample':
    if(recording)finish();else{source='App mix';post('source',{source,channel});capture('Resample')}break;
@@ -1235,6 +1343,7 @@ document.addEventListener('click',safe(async e=>{
   case 'wav':download(t.name+'.wav',dsp.wavFile(t.samples.subarray(t.start,t.end),t.sr),'audio/wav');break;
   case 'delete':if(confirm('Remove this take from this project and clear its pads?')){if(s.preview===i)s.preview=0;takes=takes.filter(x=>x!==t);s.pads.forEach((p,k)=>{if(p.take===i)setSlot(k,fresh())});change();takeList()}break;
   case 'sliceMenu':open(t.name,list(t.cuts.length,k=>btn('load:'+i+':'+k,'SL '+(k+1))));break;
+  case 'place':placeTake(t);break;
   case 'load':if(!take(slot())||confirm('Replace sound on '+label(slot())+'?')){const {steps,cycles}=pad();assign(t,slot(),c==null?null:+c);Object.assign(pad(),{steps,cycles});close();change()}break;
   case 'stopPreview':stopWave();break;
   case 'import':pick('audio/*,.wav,.aif,.aiff,.m4a,.mp3',true,importAudio);break;
@@ -1689,7 +1798,7 @@ function smart(t){
  <b>${bpm||s.tempo} BPM · ${names[harmony().key]} ${scales[harmony().scale]} · ${amount>0?'+':''}${amount} st</b>
  <p>Estimates only. Check tempo and root by ear. Use 0 BPM for hits and Unknown for drums. Fit changes app playback. FM-1 gets the original trim.</p></div>
  ${textField('folder','Pack',t.folder)}${textField('tags','Tags',t.tags)}
- <div class="row wrap">${btn('auditionMine:'+t.id,'Preview')}${btn('fit','Fit to song','mint')}${btn('edit:'+t.id,'Chop')}${btn('labTake:'+t.id,'Vocal Lab')}${btn('toDevice','Add to FM-1')}${btn('mine','My packs')}</div>`,'smart')
+ <div class="row wrap">${btn('load:'+t.id,'Assign '+label(slot()))}${btn('auditionMine:'+t.id,'Preview')}${btn('fit','Fit → '+(take(slot())===t?label(slot()):targetName()),'mint')}${btn('edit:'+t.id,'Chop')}${btn('labTake:'+t.id,'Vocal Lab')}${btn('toDevice','Add to FM-1')}${btn('mine','My packs')}</div>`,'smart')
 }
 async function browsePacks(){
  const other=(await db.all('projects')).filter(p=>p.id!==projectId);
@@ -1703,9 +1812,9 @@ async function bringPack(id,index){
  takes.unshift(...await hydrate(items));save();mine();tell(items.length+' takes added')
 }
 function mine(){
- open('My packs',`<div class="row"><input type="search" class="grow" id="findPack" placeholder="Pack, tag or name" value="${esc(packQuery)}">${btn('import','Import')}${btn('syncAudition',syncPreview?'On beat ✓':'On beat',syncPreview?'mint':'')}</div>
- <div class="row">${choose('packKey',[[-1,'Any key'],...names.map((n,i)=>[i,n])],packKey)}${choose('packBpm',[[0,'All tempos'],[1,'Project ±5'],[2,'Project ±15']],packBpm)}</div>
- <div class="row wrap">${btn('samples','Library')}${btn('browsePacks','From another project')}${btn('zip','Import ZIP')}</div><div id="packTools" class="row wrap"></div><div id="found" class="stack"></div>`,'mine');
+ stopPreview();open('Mine · My packs',`<div class="row"><input type="search" class="grow" id="findPack" placeholder="Pack, tag or name" value="${esc(packQuery)}">${btn('import','Import')}${btn('syncAudition',syncPreview?'On beat ✓':'On beat',syncPreview?'mint':'')}</div>
+ <details class="fineEdit stack"><summary>Filters &amp; pack tools</summary><div class="row">${choose('packKey',[[-1,'Any key'],...names.map((n,i)=>[i,n])],packKey)}${choose('packBpm',[[0,'All tempos'],[1,'Project ±5'],[2,'Project ±15']],packBpm)}</div>
+ <div class="row wrap">${btn('takes','Manage takes')}${btn('browsePacks','From another project')}${btn('zip','Import ZIP')}</div><div id="packTools" class="row wrap"></div></details><div class="row">${btn('samples','← Library','orange')}<small id="mineCount"></small></div><div id="found" class="stack"></div>`,'mine');
  $('#findPack').oninput=e=>{packQuery=e.target.value;showMine()};showMine()
 }
 function mineResults(){
@@ -1716,7 +1825,19 @@ function showMine(){
  const n=markedTakes.size;
  $('#packTools').innerHTML=btn('packAll','Select results')+btn('packExport',n?'Export '+n+' · ZIP':'Export results · ZIP')+
   (n?btn('packMove','Move')+btn('packTag','Tag')+btn('packNone','Clear selection'):'');
- $('#found').innerHTML=mineResults().sort((a,b)=>(b.recent||0)-(a.recent||0)).map(t=>`<div class="row panel">${btn('packMark:'+t.id,markedTakes.has(t.id)?'✓':'+',markedTakes.has(t.id)?'mint':'')}${btn('auditionMine:'+t.id,'▶','orange')}${btn('smart:'+t.id,esc(t.name)+'<small>'+esc(t.folder||'Unfiled')+' · '+(t.bpm||'—')+' BPM · '+(t.pitched?names[t.root%12]:'—')+' · '+s.pads.flatMap((p,i)=>p.take===t.id?[label(i)]:[]).join(' ')+'</small>','grow ell')}${btn('edit:'+t.id,'Chop')}</div>`).join('')||'<p>No matching takes in this project.</p>'
+ const items=mineResults();
+ $('#mineCount').textContent=items.length+' takes'+(n?' · '+n+' selected':'');
+ if(n||packKey>=0||packBpm)$('#packTools').parentElement.open=true;
+ const target=targetName();
+ $('#found').innerHTML=items.sort((a,b)=>(b.recent||0)-(a.recent||0)).map(t=>{
+  const pads=s.pads.flatMap((p,i)=>p.take===t.id?[label(i)]:[]).join(' ');
+  const info=[pads,t.folder,t.bpm&&Math.round(t.bpm)+' BPM',t.pitched&&names[t.root%12]].filter(Boolean).join(' · ');
+  return `<div class="row panel">
+   ${btn('packMark:'+t.id,markedTakes.has(t.id)?'✓':'+',markedTakes.has(t.id)?'mint':'')}
+   ${btn('auditionMine:'+t.id,'▶','orange')}
+   ${btn('smart:'+t.id,esc(t.name)+'<small>'+esc(info)+'</small>','grow ell')}
+   ${btn('place:'+t.id,'→ '+target,'orange',target==='Full'?'disabled':'')}</div>`
+ }).join('')||'<p>No matching takes in this project.</p>'
 }
 function auditionClip(t,tempo){
  stopPreview();
@@ -1882,20 +2003,25 @@ async function studioAction(a,b,c,i,el){
   case 'smart':if(modal==='edit'){await saveEdit();smart(takes.find(v=>v.id===i))}else smart(t);break;
   case 'auditionMine':t.recent=Date.now();save();auditionClip(t,t.bpm);break;
   case 'fit':{
-   const dest=free();if(dest==null)return tell('Free a pad first');
-   assign(smartTake,dest);pad().sync=smartTake.bpm>=30;pad().bpm=pad().sync?smartTake.bpm:s.tempo;pad().pitch=offsetFor(smartTake);close();change();go(1);tell('Fitted · '+label(dest));break
+   const dest=take(slot())===smartTake?slot():destination();if(dest==null)return tell('Free a pad first');
+   if(take(dest)!==smartTake)assign(smartTake,dest);
+   pad().sync=smartTake.bpm>=30;pad().bpm=pad().sync?smartTake.bpm:s.tempo;pad().pitch=offsetFor(smartTake);close();change();go(1);tell('Fitted · '+label(dest));break
   }
   case 'toDevice':await addToBank(smartTake);break;
   default:return false
  }
  return true
 }
+function placeTake(t){
+ if(recording)return tell('Finish recording first');
+ assign(t,destination());close();sync();save();go(1);tell('Loaded '+label(slot()))
+}
 const soundsUI=crates({
  root:body,esc,btn,choose,open,stop:stopPreview,listen,tell,safe,create,save,change,assign,free,label,download,pick,
  editor,smart,addToBank,hardware,analyze,mine,
- state:()=>({catalog,s,tempo:bpm||s.tempo,key:harmony().key,names,takes,hw,sync:syncPreview,modal,ctx,recording,playing:!!(preview||pendingPreview)}),
+ state:()=>({catalog,target:targetName(),s,tempo:bpm||s.tempo,key:harmony().key,names,takes,hw,sync:syncPreview,modal,ctx,recording,playing:!!(preview||pendingPreview)}),
  done(){close();change();go(1)},
- toPad(t){assign(t,model.emptyPad(pad())?slot():free());close();change();go(1);tell('Loaded '+label(slot()))},
+ toPad:placeTake,
  volume(v){if(preview?.level)preview.level.gain.value=v},
  preview(t,loop,level,refresh){
   const play=()=>{listen(t,null,loop,1,level);preview.onended=()=>{preview=null;refresh()}};

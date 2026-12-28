@@ -11,7 +11,7 @@ export function crates(api){
  const button=(key,text,cl='')=>'<button data-crate="'+esc(key)+'" class="'+cl+'">'+text+'</button>';
  const options=(xs,all)=>[['',all],...[...new Set(xs.filter(Boolean))].sort().map(v=>[v,v])];
  const row=(...parts)=>'<div class="row wrap">'+parts.join('')+'</div>';
- const tabs=['Browse','Vocals','Discover','For You','Instruments','Kits','Favorites','My packs'];
+ let settings=false;
  const initial=()=>({q:'',pack:'',group:'',type:'',key:'',bpm:'',mood:'',genre:'',energy:'',duration:'',storage:'',stars:'',collection:'',mode:'Compatible'});
  let filters=initial(),tab='Browse',limit=32,expanded=false,selected=null,clip=null,request=0,related=null,results=[],reference=null;
  let level=.78,loop=false,autoKey=false,autoTempo=true,original=false;
@@ -30,7 +30,12 @@ export function crates(api){
  const star=t=>btn('star:'+t.id,favorites().includes(t.id)?'★':'☆','orange','aria-label="Favorite '+esc(t.title)+'"');
  const note=t=>t.root?(t.estimated?'≈ ':'')+L.noteName(t.root):'';
  const summary=t=>[t.group,note(t),t.bpm?t.bpm+' BPM':'',(t.frames/32000).toFixed(2)+' s'].filter(Boolean).join(' · ');
- const nav=()=>'<div class="strip crateTabs">'+tabs.map(v=>v==='My packs'?btn('mine',v):button('tab:'+v,v,v===tab?'mint':'')).join('')+'</div>';
+ function nav(){
+  const kits=['Kits','Instruments'].includes(tab);
+  return '<div class="row crateTabs">'+button('tab:Browse','Explore',!kits&&tab!=='Favorites'?'mint':'')+
+   button('tab:Kits','Kits',kits?'mint':'')+button('tab:Favorites','★ Saved',tab==='Favorites'?'mint':'')+btn('mine','Mine')+'</div>'+
+   (kits?row(button('tab:Kits','Drum kits',tab==='Kits'?'orange grow':'grow'),button('tab:Instruments','Instruments',tab==='Instruments'?'orange grow':'grow')):'')
+ }
  function view(title,html,modal='samples'){
   const pos=$('.crateTabs')?.scrollLeft||0;
   open(title,html,modal);
@@ -107,6 +112,8 @@ export function crates(api){
  function browser(){
   const f=filters,items=tab==='Vocals'?all().filter(t=>t.voices):all(),p=prefs();
   const extra=expanded?'<div class="crateFilters">'+[
+   select('group',options(items.map(t=>t.group),'All sounds'),f.group),
+   select('pack',options(items.map(t=>t.pack),'All packs'),f.pack),
    select('type',options(items.map(t=>t.type),'All types'),f.type),
    select('genre',options(items.flatMap(t=>t.genres),'All genres'),f.genre),
    select('mood',options(items.map(t=>t.mood),'All tones'),f.mood),
@@ -121,10 +128,12 @@ export function crates(api){
   const context=tab==='For You'?row('<b>'+read().names[read().key]+' · '+read().tempo+' BPM</b>',select('mode',['Exact','Compatible','Creative'],f.mode))+'<small>Heuristic from tempo and root. ≈ marks pitch estimates. Check by ear.</small>':'';
   view('Samples · '+items.length,nav()+
    (kitPick?row('<b>Choose pad '+(kitIndex+1)+'</b>',button('tab:Kits','Cancel')):'')+
-   row('<input class="grow" type="search" placeholder="Sound, voice, tag or BPM" value="'+esc(f.q)+'" id="search">',button('filters',expanded?'Less':'Filters'),button('clear','Reset'))+
-   '<div class="crateFilters">'+select('group',options(items.map(t=>t.group),'All sounds'),f.group)+select('pack',options(items.map(t=>t.pack),'All packs'),f.pack)+'</div>'+extra+context+
-   '<div class="strip">'+btn('syncAudition',read().sync?'On beat ✓':'On beat',read().sync?'mint':'')+button('loop','Loop',loop?'on':'')+button('tempo','Auto tempo',autoTempo?'on':'')+button('keyAuto','Auto key',autoKey?'on':'')+button('lucky','Lucky dip')+button('recent','Recent')+btn('import','Import')+'</div>'+
-   '<div id="selection" class="audition"></div><div id="results"></div><div id="sounds"></div>');
+   row('<input class="grow" type="search" placeholder="Search sounds" aria-label="Sound, voice, tag or BPM" value="'+esc(f.q)+'" id="search">',button('filters',expanded?'Less':'Filters',expanded?'mint':''),button('settings','☷ Preview',settings?'mint':''))+
+   '<div class="strip categories">'+['Drums','Vocals','Bass','Loops'].map(v=>button('quick:'+v,v,(v==='Vocals'?(tab==='Vocals'||f.voices):v==='Loops'?f.type==='Loop':f.group===v)?'mint':'')).join('')+
+   button('tab:For You','For You',tab==='For You'?'mint':'')+button('tab:Discover','Packs')+button('recent','Recent')+button('lucky','Lucky dip')+'</div>'+
+   extra+context+(settings?'<div class="panel stack">'+row(btn('syncAudition',read().sync?'On beat ✓':'On beat',read().sync?'mint':''),button('loop','Loop',loop?'on':''),button('tempo','Auto tempo',autoTempo?'on':''),button('keyAuto','Auto key',autoKey?'on':''))+
+   '<div class="row"><small>Vol</small><input type="range" min="0" max="1" step=".01" class="grow" data-crate="volume" aria-label="Preview volume" value="'+level+'">'+(clip?button('original',original?'Original':'Processed','orange')+button('ref',reference?'A ↔ B':'Pin A'):'')+'</div></div>':'')+
+   '<div id="results"></div><div id="sounds"></div><div id="selection" class="audition"></div>');
   $('#search').oninput=e=>{filters.q=e.target.value;limit=32;show()};
   show()
  }
@@ -133,7 +142,7 @@ export function crates(api){
   const f=filters,p=prefs(),{tempo,takes,hw}=read(),used=new Set(takes.map(t=>t.sourceId)),staged=new Set(hw.items.map(it=>takes.find(t=>t.id===it.takeId)?.sourceId));
   const query=f.q.trim().toLowerCase().replaceAll('♯','#').split(/\s+/);
   const list=all().filter(t=>{
-   if(tab==='Vocals'&&!t.voices)return false;
+   if((tab==='Vocals'||f.voices)&&!t.voices)return false;
    if(tab==='Favorites'&&!favorites().includes(t.id))return false;
    if(tab==='For You'&&f.mode!=='Creative'&&!match(t)[f.mode==='Exact'?'exact':'compatible'])return false;
    if(['pack','group','mood','type','energy'].some(k=>f[k]&&t[k]!==f[k]))return false;
@@ -155,18 +164,17 @@ export function crates(api){
    list.sort((a,b)=>rank.get(a)-rank.get(b))
   }
   results=list;
-  $('#results').innerHTML=row('<small>'+list.length+' matches '+(related?.seed?'· '+(related.sign===1?'Similar to ':'Contrast to ')+esc(related.seed.title):related?'· Recent':'')+'</small>',button('multi',checked.size?'Collect '+checked.size:'Select',multi?'on':''),multi?button('cancelMulti','Cancel'):'');
-  $('#sounds').innerHTML=list.slice(0,limit).map(t=>'<div class="row item">'+
+  $('#results').innerHTML=row('<small>'+list.length+' matches '+(related?.seed?'· '+(related.sign===1?'Similar to ':'Contrast to ')+esc(related.seed.title):related?'· Recent':'')+'</small>',button('clear','Reset'),button('multi',checked.size?'Collect '+checked.size:'Select',multi?'on':''),multi?button('cancelMulti','Cancel'):'');
+  $('#sounds').innerHTML=!list.length?'<p class="panel">'+(tab==='Favorites'&&!favorites().length?'Tap a star in Explore to save a sound.':'No matches. Reset filters or try another search.')+'</p>':list.slice(0,limit).map(t=>'<div class="row item">'+
    (multi?button('check:'+t.id,checked.has(t.id)?'✓':'+',checked.has(t.id)?'mint':''):'')+
    btn('sample:'+t.id,'<span class="row"><i>'+(selected===t&&read().playing?'■':'▶')+'</i><span class="grow ell">'+esc(t.title)+'<small>'+esc(summary(t))+'</small></span>'+
    (tab==='For You'&&match(t).known?'<b>'+match(t).score+'%</b>':'<svg viewBox="0 0 96 100" preserveAspectRatio="none" fill="currentColor">'+t.peaks.map((v,i)=>'<rect x="'+(i*2)+'" y="'+(50-v/2)+'" width="1.5" height="'+v+'"/>').join('')+'</svg>')+'</span>','grow '+(selected===t?'active':''))+star(t)+'</div>').join('')+
    (list.length>limit?button('more','Show more · '+(list.length-limit)):'');
   const box=$('#selection');
-  box.innerHTML=selected&&clip?row('<b class="ell">'+esc(selected.title)+'</b>',button('stop','■'),button('original',original?'Original':'Processed','orange'),button('menu','•••'))+
-   row(kitPick?button('pickKit','Use in kit','mint'):btn('use:fit','Fit'),btn('use:chop','Chop'),button('lab','Vocal Lab','mint'),btn('use:pad','To pad','primary'))+
-   '<div class="row"><small>Vol</small><input type="range" min="0" max="1" step=".01" class="grow" data-crate="volume" aria-label="Preview volume" value="'+level+'">'+button('ref',reference?'A ↔ B':'Pin A')+button('prev','←')+button('next','→')+'</div>':'<small>Tap to hear · ★ to favorite</small>';
+  box.innerHTML=selected&&clip?row('<b class="ell">'+esc(selected.title)+'</b>',button('prev','←'),button(read().playing?'stop':'replay',read().playing?'■':'▶'),button('next','→'),button('menu','•••'))+
+   row(kitPick?button('pickKit','Use in kit','mint'):btn('use:fit','Fit'),btn('use:chop','Chop'),button('lab','Vocal Lab'),read().target==='Full'?'<small>Pads full</small>':btn('use:pad','Add to '+read().target,'primary grow')):'';
   let from;
-  box.onpointerdown=e=>{if(!e.target.matches('input'))from=e.clientX};
+  box.onpointerdown=e=>{if(!e.target.closest('button'))from=e.clientX};
   box.onpointerup=safe(async e=>{if(from!=null&&Math.abs(e.clientX-from)>48)await next(from>e.clientX?1:-1);from=null})
  }
  let multi=false;
@@ -385,7 +393,7 @@ export function crates(api){
   filters={...initial(),collection:String(col.indexOf(entry))};expanded=true;tab='Browse';browser()
  }
  function switchTab(v){
-  exit();selected=clip=null;tab=v;kitPick=false;multi=false;checked.clear();limit=32;filters=initial();related=null;expanded=false;
+  exit();settings=false;selected=clip=null;tab=v;kitPick=false;multi=false;checked.clear();limit=32;filters=initial();related=null;expanded=false;
   if(v==='Discover'){discover();refreshCache()}
   else if(v==='Instruments')instruments();
   else if(v==='Kits')kits();
@@ -400,8 +408,18 @@ export function crates(api){
    case 'tab':switchTab(b);break;
    case 'pack':if(['Essentials','Travel','Full Library'].includes(b)){focus('');filters.storage=b==='Full Library'?'':b;expanded=true;browser()}else focus(b);break;
    case 'remove':case 'download':await cachePack(b,a==='remove');break;
+   case 'replay':play();show();break;
+   case 'settings':settings=!settings;browser();break;
+   case 'quick':{
+    const active=b==='Vocals'?tab==='Vocals':b==='Loops'?filters.type==='Loop':filters.group===b;
+    if(tab!=='Favorites')tab=b==='Vocals'&&!active?'Vocals':'Browse';
+    filters.group=!active&&!['Loops','Vocals'].includes(b)?b:'';
+    filters.type=b==='Loops'&&!active?'Loop':'';
+    filters.voices=tab==='Favorites'&&b==='Vocals'&&!filters.voices;
+    related=null;limit=32;browser();break
+   }
    case 'filters':expanded=!expanded;browser();break;
-   case 'clear':filters=initial();related=null;limit=32;expanded=false;browser();break;
+   case 'clear':if(tab!=='Favorites')tab='Browse';filters=initial();related=null;limit=32;expanded=false;browser();break;
    case 'stop':request++;stop();show();break;
    case 'more':limit+=40;show();break;
    case 'original':original=!original;play();show();break;
@@ -413,7 +431,7 @@ export function crates(api){
     const t=pool[Math.floor(Math.random()*pool.length)]||results[0];if(t)await audition(t.id,true);break
    }
    case 'prev':case 'next':await next(a==='next'?1:-1);break;
-   case 'recent':related='recent';show();break;
+   case 'recent':related='recent';browser();break;
    case 'similar':case 'contrast':filters=initial();tab='Browse';related={seed:selected,sign:a==='similar'?1:-1};browser();break;
    case 'menu':menu();break;
    case 'rate':prefs().ratings[selected.id]=i;save();menu();break;

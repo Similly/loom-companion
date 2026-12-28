@@ -53,7 +53,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await p.locator('html').getAttribute('data-camera'),side);
   for(const mode of ['Pads','Keys','Chords']){
    await p.locator('[data-set=layout]').selectOption(mode);
-   const area=await p.locator('.pads,.chordDeck,.keybed').boundingBox();
+   const area=await p.locator('.pads,.chordDeck,.keybed').evaluate(el=>el.getBoundingClientRect().toJSON());
    assert.ok(area.x>=(angle===90?64:24)&&area.x+area.width<=844-(angle===90?24:64));
    assert.ok(area.width>=750);
    await shot('camera-'+side+mode)
@@ -95,8 +95,30 @@ const server=http.createServer((req,res)=>{
  await shot('seq');await click('tab:3');await click('resample');await wait(1250);await click('resample');await wait(350);await click('play');
  await click('tab:1');await shot('sampler');
  console.log('record',await p.locator('[data-pad="4"]').textContent());
- await click('samples');await click('sample:817609-1');await p.locator('[data-do="use:chop"]').waitFor();await shot('library');await click('use:chop');
- await click('even:8');await click('audition');await wait(150);await shot('edit');await click('distribute');await p.locator('[data-pad="23"].loaded').waitFor();
+ // An empty pad must not pass its touch through to the first take.
+ for(const [width,height] of [[375,667],[844,390],[390,844]]){
+  await p.setViewportSize({width,height});
+  assert.ok(await p.locator('main').evaluate(el=>el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1),'Sample fits '+width)
+ }
+ for(const i of [12,13,14,15]){
+  await p.locator('[data-pad="'+i+'"]').tap();
+  await p.locator('dialog[open] #title').filter({hasText:'Assign A'+(i+1)}).waitFor();
+  await click('close');
+  assert.equal(await p.locator('[data-pad="'+i+'"].loaded').count(),0)
+ }
+ await p.locator('[data-pad="0"]').tap();
+ await click('trimClip');await click('modeChop');await click('modeTrim');await click('close');
+ await click('mine');await p.locator('#found .panel').first().waitFor();await click('close');
+ await click('samples');
+ const crate=k=>p.locator('[data-crate="'+k+'"]').click();
+ await crate('quick:Drums');await crate('clear');
+ await click('sample:817609-1');await p.locator('[data-do="use:chop"]').waitFor();
+ assert.match(await p.locator('[data-do="use:pad"]').innerText(),/A06/);
+ await shot('library');await click('use:chop');
+ await click('even:8');await p.locator('[data-do="slice:3"]').tap();
+ assert.equal(await p.locator('#slices .playing').innerText(),'04');
+ assert.match(await p.locator('[data-do="distribute"]').innerText(),/B01.*B08/);
+ await click('audition');await wait(150);await shot('edit');await click('distribute');await p.locator('[data-pad="23"].loaded').waitFor();
  assert.equal(await p.locator('.pad.loaded').count(),8);
  await click('more');
  const [file]=await Promise.all([p.waitForEvent('download'),click('exportSession')]);
