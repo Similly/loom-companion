@@ -61,7 +61,7 @@ export class Bank {
     this.devImg = null;       // the bank as read (null: empty)
     this.readOk = false;
     this.unsure = false;      // a send failed part way: the FM-1's bank may be gone, this list is the only copy
-    this.cache = new Map();
+    this.cache = new WeakMap();
     this.factory = null;
     this.removed = false;     // a sample read back, or LOOM-8's sounds, taken out since the last read
   }
@@ -95,7 +95,9 @@ export class Bank {
   async read(onPart) {
     if (!this.link) await this.connect();
     this.readOk = false;
-    const img = await L.readBank(this.link, onPart);
+    const link = this.link;
+    const img = await L.readBank(link, onPart);
+    if (this.link !== link) throw new Error("FM-1 disconnected");
     const kept = img ? L.keptOf(img) : [];
     this.items = kept.filter((it) => !L.isFactory(it));
     this.fset = kept.filter(L.isFactory);

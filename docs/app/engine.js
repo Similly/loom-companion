@@ -21,13 +21,18 @@ export class Engine {
    case 'hit':this.hit(m);break;
    case 'up':for(const v of this.voices)if(v.id===m.id&&(v.gate||v.key!=null))v.release=0;break;
    case 'harmony':if(this.s)this.s.shift=m.shift;break;
-   case 'cancelCue':if(this.cue?.anticipated)this.cue=null;break;
+   case 'cancelCue':if(this.cue?.anticipated||this.cue?.followed)this.cue=null;break;
    case 'cue':this.cue=m;if(!this.seq||m.now)this.launch(this.pos);break;
    case 'plan':this.plan=m.items;this.cursor=0;this.next=this.seq?Math.ceil(this.pos/16)*16:0;this.cue=null;break;
+   case 'project':
+    // Keep the sample clock monotonic but isolate look-back and effect tails.
+    this.reset=this.frame;this.bars=[];this.rec=null;this.peak=0;
+    for(const channel of this.hist)channel.fill(0);
+    this.lp.fill(0);break;
    case 'panic':this.pending=[];this.voices=[];this.fx={};this.notifyLoops();break;
    case 'kill':this.pending=this.pending.filter(v=>v.i!==m.i);this.voices=this.voices.filter(v=>v.i!==m.i);this.notifyLoops();break;
    case 'play':this.stop();this.seq=true;this.external=false;this.bpm=this.s.tempo;break;
-   case 'stop':this.stop();break;
+   case 'stop':this.stop(m.pause);break;
    case 'step':this.external=true;this.seq=true;this.bpm=m.bpm||this.bpm;this.pos=m.pos;this.step();break;
    case 'gate':this.gate=m.value;if(!this.gate)this.pending=[];if(!this.gate)this.voices=this.voices.filter(v=>!v.seq);break;
    case 'fx':this.fx=m;this.fxAt=this.frame;break;
@@ -41,14 +46,16 @@ export class Engine {
    }
   }
  }
- stop(){
+ stop(pause=false){
   this.voices=this.voices.filter(v=>!v.seq);this.pos=0;this.delay=0;this.seq=false;
-  this.external=false;this.bars=[];this.origin=0;this.pending=[];this.cursor=this.next=0;if(this.cue)this.launch(0);
+  this.external=false;this.bars=[];this.pending=[];this.cue=null;
+  // MIDI Continue resumes the same song part and pattern phase. Start resets both.
+  if(!pause)this.origin=this.cursor=this.next=0;
   if(this.rec?.bars){this.rec=null;this.send({error:'Freeze canceled · Transport stopped'})}
   this.send({pos:-1});
  }
  capture(at,m,end=this.frame){
-  if(at==null||at<(this.reset||0)||end<=at||end-at>this.rate*120){this.send({error:'Wait for enough complete audio before capturing.'});return}
+  if(at==null||at<Math.max(this.reset||0,this.frame-this.ring.length)||end<=at||end-at>this.rate*120){this.send({error:'Wait for enough complete audio before capturing.'});return}
   const x=new Float32Array(end-at), n=this.ring.length, k=at%n;
   x.set(this.ring.subarray(k,Math.min(n,k+x.length)));
   if(x.length>n-k)x.set(this.ring.subarray(0,x.length-n+k),n-k);
@@ -203,7 +210,10 @@ export class Engine {
    }
    if(internal)this.delay-=len;j+=len;
   }
-  if(this.rec?.at!=null&&this.frame-this.rec.at>=this.rate*119)this.msg({op:'finish'});
+  if(this.rec?.at!=null&&this.frame-this.rec.at>=this.rate*120){
+   if(this.rec.bars){this.rec=null;this.send({error:'Freeze exceeds 120 seconds. Choose fewer bars.'})}
+   else{this.capture(this.rec.at,this.rec,this.rec.at+this.rate*120);this.rec=null}
+  }
   if(this.frame>=this.nextMeter){
    this.send({peak:this.peak,time:this.rec?.at!=null?(this.frame-this.rec.at)/this.rate:null});
    this.peak=0;this.nextMeter=this.frame+this.rate/15;
