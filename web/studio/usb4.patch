@@ -1,0 +1,102 @@
+diff --git a/app/app.c b/app/app.c
+index a98395c..c53307e 100644
+--- a/app/app.c
++++ b/app/app.c
+@@ -791,6 +791,66 @@ static void cond_input(const uint8_t *notes)
+             step_rec_key(notes[i]);
+     }
+ }
++/* Read-only mixer query. One logical strip per request, independent of CC OUT.
++ * Return CC numbers and their absolute positions, never write back into the engine. */
++static uint8_t studio_subscribed, studio_last;
++static void studio_cue(void)
++{
++    /* Announce an upcoming bar before its first MIDI clock. T1-end can
++     * land off-grid, so only announce bar-based cues. Zero cancels. */
++    int left = seq_cue_left(&seq);
++    uint8_t next = (left >= 0 && left < 16 && seq.cue_end != 1 && seq.cue < NSCENE) ? seq.cue + 1 : 0;
++    uint8_t msg[] = {0xF0, 0x7D, 0x50, 0x44, 10, next, 0xF7};
++    if (next != studio_last && plat_sysex_room() >= sizeof msg && !plat_sysex_send(msg, sizeof msg))
++        studio_last = next;
++}
++static void mixer_reply(int strip)
++{
++    uint8_t msg[112] = {0xF0, 0x7D, 0x50, 0x44, 9, (uint8_t)strip};
++    int n = 6;
++#define ADD_CC(c, v) do { msg[n++] = (c); msg[n++] = clampi((v), 0, 127); } while (0)
++    if (strip == 11) {
++        for (unsigned i = 0; i < sizeof CC_MST / sizeof *CC_MST; i++) {
++            int m = CC_MST[i].m;
++            ADD_CC(CC_MST[i].cc, cc_from(proj.master[m], 0, master_max(m)));
++        }
++    } else if (strip >= 9) {
++        int t = strip == 9 ? AUX_FX1 : AUX_FX2;
++        for (unsigned i = 0; i < sizeof CC_FX / sizeof *CC_FX; i++)
++            if (!CC_FX[i].fx1 || strip == 9)
++                ADD_CC(CC_FX[i].cc, proj.trk[t].par[CC_FX[i].par]);
++    } else {
++        int t = strip - 1, drum = is_drum(t);
++        const uint8_t *par = proj.trk[t].par;
++        ADD_CC(9, (seq.mute >> t & 1u) * 127);
++        if (par[TP_ENGINE] != EG_MIDI)
++            for (unsigned i = 0; i < sizeof CC_TRK / sizeof *CC_TRK; i++) {
++                int p = drum ? CC_TRK[i].kit : CC_TRK[i].syn;
++                if (p == CC_NONE || p == CC_MUTE) continue;
++                if (p == CC_KSEND1 || p == CC_KSEND2) {
++                    ADD_CC(CC_TRK[i].cc, cc_ksend[t][p == CC_KSEND2]);
++                    continue;
++                }
++                if (p == CC_S2MIX) p = TP_S2MIX;
++                const tp_info_t *info = tp_info_par(p, par);
++                ADD_CC(CC_TRK[i].cc, cc_from(par[p], info->lo, info->hi > 127 ? 127 : info->hi));
++            }
++        if (drum) {
++            int slot = kit_slot(t);
++            for (int k = 0; k < DL_NSOUND; k++) {
++                if (slot >= 0) ADD_CC(CC_KMUTE+k, (seq.kmute[slot] >> k & 1u) * 127);
++                for (int j = 0; j < 2; j++) {
++                    int p = TP_DRUM(k, j ? DP_PAN : DP_VOLUME);
++                    const tp_info_t *info = tp_info_par(p, par);
++                    ADD_CC((j ? CC_KPAN : CC_KLEVEL)+k, cc_from(par[p], info->lo, info->hi));
++                }
++            }
++        }
++    }
++#undef ADD_CC
++    msg[n++] = 0xF7;
++    if (plat_sysex_room() >= (unsigned)n) plat_sysex_send(msg, n);
++}
+ static void cond_feedback(void)
+ {
+     uint8_t msg[25] = {0xF0, 0x7D, 0x50, 0x44, 6, sel_trk() == AUX_BRAIN,
+@@ -817,6 +877,8 @@ static void pad_feedback(void)
+         pad_tracks();
+     if (pad_details == 5)
+         cond_feedback();
++    if (studio_subscribed)
++        studio_cue();
+     int t = eng_midi_trk;
+     uint8_t ch = t < NTRK ? (uint8_t)(1 + tp_midi_ch(epar[t], t)) : 0;
+     uint8_t reply[] = {0xF0, 0x7D, 0x50, 0x44, 2, ch, 0xF7};
+@@ -899,6 +961,12 @@ int app_sysex(const uint8_t *p, uint32_t n)
+ {
+ #if FM1B_UAC_OUT && !defined(PLAT_WEB)
+     if (n >= 4 && p[0] == 0x7D && p[1] == 0x50 && p[2] == 0x44) {
++        if (n == 5 && p[3] == 8 && p[4] >= 1 && p[4] <= 11 &&
++            pad_details == 5 && pad_session && pad_session == plat_usb_session()) {
++            studio_subscribed = 1;
++            mixer_reply(p[4]);
++            return 1;
++        }
+         if (n == 8 && p[3] == 7 && pad_details == 5 && pad_session && pad_session == plat_usb_session()) {
+             cond_input(p+4);
+             return 1;
+@@ -907,6 +975,8 @@ int app_sysex(const uint8_t *p, uint32_t n)
+             return 0;
+         cond_release();
+         cond_last[0] = 0;
++        studio_subscribed = 0;
++        studio_last = 255;
+         pad_details = p[3] == 1 ? 0 : p[3];
+         pad_map[0] = 0;
+         pad_session = plat_usb_session();

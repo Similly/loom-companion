@@ -25,7 +25,7 @@ const server=http.createServer((req,res)=>{
  await p.goto((live?'https://similly.github.io/loom-companion/app/':'http://127.0.0.1:8921/app/')+(travel?'travel.html':''));
  await p.locator('[data-pad="0"].loaded').waitFor();
  await p.evaluate(async code=>{
-  const {L}=await import('./lib/fm1.js');window.fake=Function('L',code+';return makeAccess()')(L);
+  const {L}=await import('./lib/fm1.js');window.testL=L;window.fake=Function('L',code+';return makeAccess()')(L);
   const a=fake.access;Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>a});
   window.input=a.inputs.get('i3');window.sent=[];const o=a.outputs.get('o3'),send=o.send.bind(o);o.send=d=>{window.sent.push(d);if(d[1]!==80&&d[0]===240)send(d)};
  },fn);
@@ -74,6 +74,21 @@ const server=http.createServer((req,res)=>{
  await p.locator('[data-set=layout]').selectOption('Pads');
  await p.setViewportSize({width:390,height:844});await wait(180);
  await p.locator('[data-pad="0"]').tap();await click('tab:2');
+ await p.locator('[data-set=length]').selectOption('256');
+ await p.locator('[data-set=page]').selectOption('15');
+ await p.locator('.step[data-step="255"]').last().tap();
+ await click('undo');assert.equal(await p.locator('.step.on').count(),0);
+ await click('redo');await p.locator('[data-set=page]').selectOption('15');
+ assert.equal(await p.locator('.step.on').count(),2);
+ await p.locator('.step[data-step="255"]').last().tap();
+ await p.locator('[data-set=length]').selectOption('16');
+ await click('arr:Scenes');await click('launch:1');
+ await p.locator('[data-do="launch:1"].current').waitFor();
+ await click('snapshot');await click('launch:0');
+ await p.locator('[data-do="launch:0"].current').waitFor();
+ await click('arr:Song');await click('addPart');await click('arr:Automation');
+ await click('addLane');await p.locator('[data-set=shape]').selectOption('Sine');await click('draw');
+ await click('arr:Steps');
  for(const k of [0,4,8,12])await p.locator('.step[data-step="'+k+'"]').last().tap();
  await click('play');await wait(320);
  console.log('seq',await p.locator('.step.on').count(),await p.locator('.lit').count());
@@ -81,7 +96,7 @@ const server=http.createServer((req,res)=>{
  await click('tab:1');await shot('sampler');
  console.log('record',await p.locator('[data-pad="4"]').textContent());
  await click('samples');await click('sample:817609-1');await p.locator('[data-do="use:chop"]').waitFor();await shot('library');await click('use:chop');
- await click('even:8');await click('audition');await wait(150);await shot('edit');await click('distribute');await p.locator('[data-pad="7"].loaded').waitFor();
+ await click('even:8');await click('audition');await wait(150);await shot('edit');await click('distribute');await p.locator('[data-pad="23"].loaded').waitFor();
  assert.equal(await p.locator('.pad.loaded').count(),8);
  await click('more');
  const [file]=await Promise.all([p.waitForEvent('download'),click('exportSession')]);
@@ -90,6 +105,32 @@ const server=http.createServer((req,res)=>{
  assert.equal(await p.locator('.pad.loaded').count(),8);console.log('session roundtrip OK');
  await click('tab:0');await click('connect');await p.locator('#link.connected').waitFor();
  await p.evaluate(()=>{input.deliver([240,125,80,68,4,3,1,8,36,11,2,64,0,0,3,1,0,0,4,2,0,0,5,0,0,0,6,3,0,0,7,4,0,0,8,5,0,0,247]);input.deliver([240,125,80,68,6,1,0,0,0,3,1,0,0,1,0,3,4,0,0,0,60,64,67,0,247])});
+ await p.evaluate(async code=>{
+  const L=window.testL;
+  Function(code+';return simulateEditor')()(input,fake.access.outputs.get('o3'),L)
+ },fs.readFileSync('web/studio/fake-editor.mjs','utf8').replace('export ',''));
+ await click('more');await p.locator('#body [data-do=deviceEdit]').click();
+ const edit=k=>p.locator('[data-edit="'+k+'"]'),hit=k=>edit(k).click();
+ const commit=async()=>{await hit('save');await p.locator('.editBar').filter({hasText:'Verified'}).waitFor()};
+ await hit('note:0:0');await commit();
+ await edit('track').selectOption('8');await hit('note:0:60');await hit('note:0:64');await commit();
+ await hit('kind:1');await hit('add');await commit();
+ await hit('kind:2');await hit('mute:1');await commit();
+ await hit('kind:3');await hit('curve:Sine');await commit();
+ await hit('kind:4');await edit('track').selectOption('11');await p.locator('.lanePlot').click();await commit();
+ await p.locator('dialog [data-do=close]').click();
+ await click('tab:4');await click('mixPage:Levels');
+ await p.evaluate(()=>input.deliver([240,125,80,68,9,3,7,83,9,0,247]));
+ await p.waitForFunction(()=>document.querySelector('[data-set="cc.3.7"]').value==='83');
+ await p.locator('[data-set=arm]').check();
+ await p.locator('[data-set="cc.3.7"]').press('ArrowUp');
+ assert.deepEqual(await p.evaluate(()=>sent.filter(x=>x[0]===178).map(x=>Array.from(x))),[[178,7,84]]);
+ await click('tab:2');await click('arr:Scenes');await p.locator('[data-set=followScene]').check();
+ await p.evaluate(()=>{input.deliver([250]);input.deliver([248]);input.deliver([240,125,80,68,10,5,247]);for(let k=0;k<96;k++)input.deliver([248])});
+ await p.locator('[data-do="launch:4"].current').waitFor();
+ await p.evaluate(()=>{input.deliver([240,125,80,68,10,7,247]);input.deliver([240,125,80,68,10,0,247]);for(let k=0;k<96;k++)input.deliver([248]);input.deliver([252])});
+ await wait(200);assert.equal(await p.locator('.launcher .current b').innerText(),'5');
+ await click('tab:0');
  await p.locator('[data-chord="0"]').tap();await shot('cond');
  assert.deepEqual(await p.evaluate(()=>sent.filter(d=>d[4]===7).map(d=>Array.from(d))),[[240,125,80,68,7,48,52,55,0,247],[240,125,80,68,7,0,0,0,0,247]]);
  const cdp=await p.context().newCDPSession(p);

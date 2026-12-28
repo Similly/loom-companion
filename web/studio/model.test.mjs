@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: MPL-2.0
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as m from '../../docs/app/lib/model.js';
+import {PB} from '../../docs/app/lib/backup.js';
+const project=()=>m.extend({length:64,pattern:3,pads:Array.from({length:64},()=>({steps:[{},{},{},{12:{pitch:5}}]}))});
+test('original four-pattern sessions retain notes without shared new rows',()=>{
+ const p=m.validate(project());
+ assert.equal(p.pads[0].steps[3][12].pitch,5);
+ p.pads[0].steps[15][255]={};assert.equal(p.pads[1].steps[15][255],undefined);
+ assert.equal(p.lengths[15],64);assert.equal(p.scenes.length,32)
+});
+test('invalid arrangement or MIDI destinations are rejected',()=>{
+ for(const bad of [{scene:32},{song:[{scene:50,bars:2}]},{chain:[16]},{mixer:{'12.7':64}},{lanes:[{track:2,cc:93,bars:2,values:[0]}]}]){
+  assert.throws(()=>m.validate({...project(),...bad}))
+ }
+});
+test('free banks are preferred, no overwrite even with detached steps',()=>{
+ const pads=Array.from({length:64},()=>({steps:m.sequence()}));
+ pads[3].take=1;pads[16].steps[15][0]={};
+ assert.deepEqual(m.destinations(pads,0,3),[32,33,34]);
+ for(const p of pads)p.take=1;
+ assert.deepEqual(m.destinations(pads,0,3),[])
+});
+test('MIDI remapping refuses shared track and master channels',()=>{
+ const tracks=[{id:1,ch:11},{id:2,ch:4},{id:3,ch:4}];
+ assert.equal(m.midiChannel(tracks,1),11);assert.equal(m.midiChannel(tracks,11),null);
+ assert.equal(m.midiChannel(tracks,3),null)
+});
+test('grid interpolation, voice leading and device backup checksum',()=>{
+ const values=m.curve('Linear',16,127,0,4);assert.deepEqual(values.slice(-4),[0,0,0,0]);
+ assert.deepEqual(m.lead([{notes:[48,53]},{notes:[62,65]}])[1].notes,[50,53]);
+ const data=Uint8Array.of(1,2,3),img=new Uint8Array(20);
+ img.set([76,77,56,66,2]);new DataView(img.buffer).setUint32(16,PB.crc32(img,0,16),true);
+ const joined=PB.join(img,[{tag:'LSMP',data}]);assert.deepEqual(PB.split(joined).sections[0].data,data);
+ joined[28]++;assert.throws(()=>PB.split(joined));
+});

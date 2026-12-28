@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOOM-8 · Web Studio user guide</title>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:90px}body{margin:0;background:#f6f4ed;color:#1b1b19;font:17px/1.6 system-ui,sans-serif}
+a{color:inherit;text-underline-offset:4px}header{background:#191a18;color:white;position:sticky;top:0;z-index:2}
+header div,main{max-width:1180px;margin:auto;padding:0 5%}header div{display:flex;align-items:center;gap:14px;height:68px;font-size:14px;font-weight:700}
+header a{text-decoration:none}header a:first-child{margin-right:auto;letter-spacing:.04em}em{color:#ff8045;font-style:normal}
+select,input{font:inherit;border:1px solid #bbb9b0;border-radius:8px;padding:9px;color:inherit;background:transparent}select{color:white;background:#191a18}
+main{display:grid;grid-template-columns:255px 1fr;gap:6%;padding-block:46px}aside{align-self:start;position:sticky;top:90px;max-height:calc(100dvh - 110px);overflow:auto}
+input{width:100%;margin-bottom:14px}nav a{display:block;padding:6px;text-decoration:none;font-size:14px;line-height:1.35;border-radius:6px}nav a:hover,nav a:focus{background:#ffdfca}
+h1,h2{line-height:1.05;letter-spacing:-.045em;margin:0 0 18px}h1{font-size:clamp(38px,6vw,78px)}h2{font-size:clamp(26px,3vw,38px)}small{font-weight:750;color:#99502b;letter-spacing:.12em}
+section{padding:32px 0 20px;border-top:1px solid #c9c6ba}section:target{border-top:4px solid #ff7139}p{margin:12px 0 18px}article{min-width:0;overflow-wrap:anywhere}
+article>a{display:inline-block;margin:4px 6px 26px 0;background:#ff8045;padding:10px 16px;border-radius:30px;text-decoration:none;font-weight:bold;font-size:15px}
+strong{font-weight:690}article a:hover{text-decoration:underline}section p:first-of-type{border-left:3px solid #64b99c;padding-left:14px}
+#install p:first-of-type,#backup p:first-of-type,#editor p:first-of-type{border-color:#ff7139}
+html[lang=de] [lang=en],html[lang=en] [lang=de],[hidden]{display:none}
+@media(max-width:750px){main{display:flex;flex-direction:column;padding-top:20px}aside{position:static;max-height:none;width:100%;margin-bottom:22px}nav{display:flex;overflow:auto;gap:6px}nav a{white-space:nowrap;background:#e8e5da;padding:9px}header div{gap:9px;font-size:13px}body{font-size:16px}}
+@media print{header,aside,article>a{display:none}main{display:block;padding:0}section{break-inside:avoid}h1{font-size:32px}}
+</style></head>
+<body><header><div><a href="../"><em>▮</em> LOOM-8</a><a href="./">Web Studio ↗</a><select id="lang" aria-label="Language / Sprache"><option value="de">Deutsch</option><option value="en">English</option></select></div></header>
+<main><aside><input type="search" id="search" aria-label="Search / Suchen" placeholder="Search"><nav></nav></aside>
+<article><small>WEB STUDIO &nbsp; / &nbsp; 0.44-USB5</small>
+<h1><span lang="de">Handbuch</span><span lang="en">User guide</span></h1>
+<p lang="de">Vom ersten Beat bis zum gespeicherten Hardware-Song. Die fett gedruckten Namen entsprechen der englischen Oberfläche. Das Handbuch gilt für Web Studio und die Travel Edition. Die native iPhone-App hat eigene Menüs und Projekte.</p>
+<p lang="en">From your first beat to a song stored on the FM-1. Bold labels follow the controls in Web Studio and the Travel edition. The native iPhone app has different menus and separate projects.</p>
+<a href="./">Web Studio ↗</a><a href="travel.html">Travel ↗</a><a href="../install/">USB5 ↗</a>
+<p id="empty" hidden><span lang="de">Keine Treffer. Versuche ein Wort wie „MOD“ oder „Backup“.</span><span lang="en">No results. Try one word like “MOD” or “backup”.</span></p>
+<section id="start"><small>01 / 17</small><h2><span lang="de">Erster Beat</span><span lang="en">First beat</span></h2>
+<p lang="de">Starte ohne Kabel. Unter <strong>BPM → Clock source</strong> wählst du <strong>Internal</strong> und stellst 100 BPM ein. Öffne <strong>Play</strong>, wähle <strong>iPhone · Sample bank</strong> und tippe ein belegtes Pad an.</p>
+<p lang="en">Start without a cable. Tap <strong>BPM → Clock source</strong>, choose <strong>Internal</strong> and set 100 BPM. Open <strong>Play</strong>, choose <strong>iPhone · Sample bank</strong> and tap a loaded pad.</p>
+<p lang="de"><strong>1. Sounds auswählen.</strong> Lade über <strong>Sample → Samples</strong> je eine Kick, Snare und Hi-Hat auf drei freie Pads. Merke dir die Bank A–D und die Padnummern.</p>
+<p lang="en"><strong>1. Pick sounds.</strong> Use <strong>Sample → Samples</strong> to load a kick, snare and hi-hat onto three empty pads. Note the bank A–D and pad numbers.</p>
+<p lang="de"><strong>2. Programmieren.</strong> Wähle in <strong>Arrange → Steps</strong> ein freies Pattern mit 16 Steps. Setze die Kick auf 1, 5, 9 und 13, die Snare auf 5 und 13 und die Hi-Hat auf 3, 7, 11 und 15. Ein erneuter Tipp entfernt einen Treffer.</p>
+<p lang="en"><strong>2. Program.</strong> In <strong>Arrange → Steps</strong>, choose an empty 16-step pattern. Set kick on 1, 5, 9 and 13, snare on 5 and 13, and hat on 3, 7, 11 and 15. Tap again to remove a hit.</p>
+<p lang="de"><strong>3. Anhören.</strong> Drücke ▶. Halte einen Hat-Step und reduziere seine Velocity. Stoppe und sichere deinen Stand unter <strong>••• → Projects → Save version</strong>.</p>
+<p lang="en"><strong>3. Listen.</strong> Press ▶. Hold a hat step and lower its velocity. Stop and create a checkpoint with <strong>••• → Projects → Save version</strong>.</p>
+</section>
+<section id="projects"><small>02 / 17</small><h2><span lang="de">Projekte und Speicherorte</span><span lang="en">Projects and storage</span></h2>
+<p lang="de"><strong>Browser.</strong> Das Studio speichert lokal im verwendeten Browser. Der Projektstreifen öffnet <strong>Projects</strong>. Gib dem Projekt einen Namen, notiere das Tempo oder Ideen unter Notes und wähle einen Take als Preview.</p>
+<p lang="en"><strong>Browser.</strong> Studio saves locally in this browser. The project strip opens <strong>Projects</strong>. Give the project a name, add notes and choose a take as its preview.</p>
+<p lang="de"><strong>New</strong> beginnt leer, <strong>Duplicate</strong> erstellt eine Arbeitskopie und <strong>Save version</strong> sichert einen Zwischenstand. Öffne einen früheren Stand über die Versionsliste. Bei gestopptem Transport greifen Undo und Redo auf bis zu 48 App-Zustände zurück.</p>
+<p lang="en"><strong>New</strong> starts fresh, <strong>Duplicate</strong> makes a working copy and <strong>Save version</strong> creates a checkpoint. Use the version list to open an earlier state. While stopped, Undo and Redo cover up to 48 app snapshots.</p>
+<p lang="de"><strong>Export session</strong> sichert Audio und Projekt als .loomweb. Ein bereits angehängtes Geräte-Backup ist enthalten. Ein neues Backup wird beim Export nicht erstellt. Öffne die Datei über <strong>Import session</strong> im Zielbrowser und teste die Pads, bevor du alte Daten löschst.</p>
+<p lang="en"><strong>Export session</strong> saves audio and project data as .loomweb. An attached device image is included. Export does not take a fresh backup. Use <strong>Import session</strong> in the destination browser and check the pads before clearing any old data.</p>
+<p lang="de"><strong>FM-1.</strong> Live-MIDI sendet Spiel- und Reglerdaten. Der Geräte-Editor schreibt nach Bestätigung in den aktuellen Slot. Die Samplebank hat einen eigenen Schreibvorgang. App-Undo kann beides nicht rückgängig machen.</p>
+<p lang="en"><strong>FM-1.</strong> Live MIDI sends notes and controller values. The project editor writes the current slot after confirmation. The sample bank has a separate write operation. App Undo cannot reverse either write.</p>
+</section>
+<section id="install"><small>03 / 17</small><h2><span lang="de">USB5 installieren</span><span lang="en">Install USB5</span></h2>
+<p lang="de"><strong>Experimenteller Build ausschließlich für den Standard-FM-1 mit LOOM-8.</strong> Kein LOOM-8 SD. Simulator und Update-Tests sind bestanden, der Test am echten Gerät steht aus. Für lokale Beats ist keine Installation nötig. USB3 unterstützt Audio und COND, USB4 zusätzlich Mixer-Rückmeldung und Szenenvorschau. Das direkte Bearbeiten von Projekten braucht USB5.</p>
+<p lang="en"><strong>Experimental build for a standard FM-1 running LOOM-8 only.</strong> Excludes LOOM-8 SD. Simulator and update tests passed. Physical device verification is pending. Local beats require no installation. USB3 supports audio and COND, USB4 adds mixer feedback and upcoming scene cues. Editing saved projects requires USB5.</p>
+<p lang="de"><strong>1. Vorbereiten.</strong> Im Zweifel Modell und Firmware zuerst klären. Wiedergabe stoppen, Projekt am Gerät speichern, unter <strong>GLO → SEL → SETTINGS → USB PORT</strong> standard wählen. Projekte, Presets und Samples extern sichern und Dateien prüfen. Andere MIDI-Apps und Backup-Tabs schließen.</p>
+<p lang="en"><strong>1. Prepare.</strong> Verify the model and firmware before proceeding. Stop playback, save on the device and set <strong>GLO → SEL → SETTINGS → USB PORT</strong> to standard. Back up projects, presets and samples externally and verify the files. Close other MIDI apps and backup tabs.</p>
+<p lang="de"><strong>2. Aktualisieren.</strong> Mit einem USB-Datenkabel direkt am Computer anschließen. Den Web-Installer in Desktop-Chrome oder Edge öffnen. Er prüft Paket und Ressourcen. Modell und Sicherung bestätigen, MIDI inklusive SysEx erlauben und das richtige Gerät auswählen. Während Update, Neustart und Ressourcentransfer Strom und USB angeschlossen lassen.</p>
+<p lang="en"><strong>2. Update.</strong> Connect directly to a computer with a USB data cable. Open the web installer in desktop Chrome or Edge. It checks the package and resources. Confirm the model and backup, grant MIDI including SysEx and select the correct device. Keep power and USB connected through update, restart and resource transfer.</p>
+<a href="../install/">USB5 installer ↗</a> · <a href="../#rueckweg">Recovery ↗</a> · <a href="https://charlesvestal.github.io/fm1-loom/backup/">Backup ↗</a>
+<p lang="de"><strong>3. Prüfen.</strong> Unter SETTINGS die Versionsanzeige 0.44-USB5 und USB RETURN kontrollieren. Die numerische Kennung 0.44 allein reicht nicht. Zuerst ein gesichertes Testprojekt laden und eine Seite im Editor lesen. Für die Rückkehr zur Originalfirmware vorher erneut sichern.</p>
+<p lang="en"><strong>3. Verify.</strong> In SETTINGS check for version 0.44-USB5 and USB RETURN. The numeric ID 0.44 alone is shared across builds. Start with a backed-up test project and read a page in the editor. Take a new backup before returning to stock firmware.</p>
+</section>
+<section id="connect"><small>04 / 17</small><h2><span lang="de">USB, Audio und MIDI</span><span lang="en">USB, audio and MIDI</span></h2>
+<p lang="de">Am iPhone die Seite für USB-MIDI im <strong>MIDIWeb Browser</strong> öffnen. Safari eignet sich für die lokalen Funktionen. Am Computer einen Browser mit Web MIDI und SysEx nutzen. Ein reines Ladekabel überträgt keine Daten.</p>
+<p lang="en">For USB MIDI on iPhone, open the site in <strong>MIDIWeb Browser</strong>. Safari can run local features. On desktop use a browser with Web MIDI and SysEx. A charging-only cable cannot carry data.</p>
+<p lang="de"><strong>Audio.</strong> MASTER herunterdrehen, Kopfhörer am FM-1 anschließen und das entsperrte iPhone per USB verbinden. Bei Bedarf einen Host-Adapter oder aktiven Hub verwenden. BT AUDIO ausschalten, USB PORT auf standard und USB RETURN zunächst auf 50 % stellen. Ein Pad spielen und MASTER langsam erhöhen.</p>
+<p lang="en"><strong>Audio.</strong> Lower MASTER, plug headphones into the FM-1 and connect the unlocked phone via USB. Use a host adapter or powered hub if needed. Turn BT AUDIO off, set USB PORT to standard and start with USB RETURN at 50%. Play a pad and raise MASTER gradually.</p>
+<p lang="de"><strong>Sync.</strong> Am Gerät CLOCK auf send stellen. <strong>Connect FM-1</strong> antippen, MIDI und SysEx erlauben, unter BPM <strong>FM-1 Auto</strong> wählen. Am Gerät PLAY drücken. Bei Einstieg mitten im Song <strong>One</strong> auf die nächste Eins tippen. Mit <strong>Internal</strong> läuft die App unabhängig.</p>
+<p lang="en"><strong>Sync.</strong> Set hardware CLOCK to send. Tap <strong>Connect FM-1</strong>, allow MIDI and SysEx and select <strong>FM-1 Auto</strong> under BPM. Press PLAY on the hardware. Joining mid-song? Tap <strong>One</strong> on the next downbeat. Choose <strong>Internal</strong> for independent playback.</p>
+<p lang="de"><strong>Routing.</strong> Für reine Clock MIDI input auf Off lassen. Für App-Samples eine eigene MIDI-Spur und denselben Eingangskanal wählen. Pad 01 legt die Startnote der Bank fest. T1–T8 getrennte Kanäle geben und 9–11 für FX und Master freihalten. Für die aktive Spur OTHER CHANNELS auf play selected setzen.</p>
+<p lang="en"><strong>Routing.</strong> Leave MIDI input Off for clock only. To trigger app samples, use a dedicated MIDI track and select its input channel. Pad 01 sets the first note of the bank. Give T1–T8 distinct channels and reserve 9–11 for FX and master. For active track routing set OTHER CHANNELS to play selected.</p>
+</section>
+<section id="play"><small>05 / 17</small><h2><span lang="de">Pads, Keys und Akkorde</span><span lang="en">Pads, keys and chords</span></h2>
+<p lang="de">In <strong>Play</strong> oben das Instrument wählen. Die lokale Samplebank bietet 64 Pads in vier Bänken. Bei verbundener Hardware folgt Auto dem Instrument der aktiven Spur. Eine feste Zielspur bleibt beim Spurwechsel am Gerät ausgewählt.</p>
+<p lang="en">Choose the instrument at the top of <strong>Play</strong>. The local sample bank has 64 pads in four banks. With hardware connected, Auto follows the active instrument. A fixed target stays selected when you change tracks on the device.</p>
+<p lang="de"><strong>Keys</strong> spielt einen Sound in verschiedenen Tonhöhen. Prüfe Grundton, Skala und Oktave. Zum Einspielen lokaler Steps <strong>Pad REC</strong> aktivieren, Transport starten, spielen und stoppen. Für Hardware-Aufnahmen REC am FM-1 verwenden.</p>
+<p lang="en"><strong>Keys</strong> plays one sound at different pitches. Check key, scale and octave. To record local steps, enable <strong>Pad REC</strong>, start transport, play and stop. Use the FM-1 REC control to record on hardware.</p>
+<p lang="de"><strong>Progression.</strong> Akkorde hinzufügen, durch Ziehen sortieren, Takte, Bass und einzelne Töne anpassen. <strong>Voice lead</strong> verringert Sprünge zwischen Stimmen. <strong>Play with transport</strong> startet die Folge mit dem Transport. Direct COND unterstützt vier Töne. Für größere Voicings eine polyphone Spur wählen.</p>
+<p lang="en"><strong>Progression.</strong> Add chords, drag to reorder and edit bars, bass and individual tones. <strong>Voice lead</strong> reduces jumps between voices. <strong>Play with transport</strong> starts the sequence with transport. Direct COND supports four notes. Choose a polyphonic track for wider voicings.</p>
+<p lang="de"><strong>Edit FM-1 Conductor</strong> lädt die tatsächlich gespeicherten COND-Steps. Die App-Akkordfolge bleibt separat. Über Insert kannst du einen Akkord gezielt auf einen Hardware-Step übernehmen.</p>
+<p lang="en"><strong>Edit FM-1 Conductor</strong> loads the stored COND steps. Your app progression stays separate. Use Insert to place one app chord on a selected hardware step.</p>
+</section>
+<section id="sample"><small>06 / 17</small><h2><span lang="de">Aufnehmen und Samplen</span><span lang="en">Recording and sampling</span></h2>
+<p lang="de"><strong>Sample → Source</strong> bestimmt, was aufgenommen wird. App mix erfasst die App. Für ein Mikrofon oder USB-Audio den Eingang freigeben, Gerät und Kanal auswählen und den Pegel prüfen. Die verfügbaren Kanäle hängen vom Browser ab.</p>
+<p lang="en"><strong>Sample → Source</strong> selects what gets recorded. App mix captures the app. For microphone or USB audio, grant input access, select a device and channel and check the meter. Available channels depend on the browser.</p>
+<p lang="de"><strong>REC</strong> startet eine freie Aufnahme. Erneut drücken zum Beenden. Ein leeres Pad gedrückt halten, um dort aufzunehmen. <strong>Takes</strong> zeigt das Audiomaterial. <strong>Assign</strong> verbindet es mit einem Pad. Unter <strong>Sound</strong> lassen sich unter anderem Pitch, Feinstimmung und Lautstärke anpassen.</p>
+<p lang="en"><strong>REC</strong> starts a free recording. Tap again to finish. Hold an empty pad to record there. <strong>Takes</strong> lists your audio. <strong>Assign</strong> links it to a pad. Use <strong>Sound</strong> for pitch, fine tuning and level.</p>
+<p lang="de"><strong>Skip Back</strong> holt bei laufendem Transport die letzten Takte aus dem Puffer. <strong>Freeze</strong> zeichnet ab der Taktgrenze die gewählten 1, 2, 4 oder 8 Takte auf. Lass den Transport bis zum Ende laufen und halte ein Pad frei. Nutze Kopfhörer, um Rückkopplungen zu vermeiden.</p>
+<p lang="en"><strong>Skip Back</strong> retrieves recent bars from the buffer during playback. <strong>Freeze</strong> records the next 1, 2, 4 or 8 bars from a bar boundary. Keep transport running until it finishes and leave a pad free. Use headphones to avoid feedback.</p>
+</section>
+<section id="chop"><small>07 / 17</small><h2><span lang="de">Library, Fit und Vocal Chops</span><span lang="en">Library, Fit and vocal chops</span></h2>
+<p lang="de">Unter <strong>Samples</strong> findest du die 76 mitgelieferten Sounds. <strong>My packs</strong> zeigt eigene Sounds und belegte Pads. Über <strong>Import</strong> lädst du eine Datei. <strong>On beat</strong> startet das Vorhören im nächsten Takt. Eine geänderte Vorschaugeschwindigkeit verändert auch die Tonhöhe.</p>
+<p lang="en"><strong>Samples</strong> holds 76 included sounds. <strong>My packs</strong> shows your sounds and pad assignments. <strong>Import</strong> loads a file. <strong>On beat</strong> cues previews for the next bar. Changing preview speed also changes pitch.</p>
+<p lang="de"><strong>Chop.</strong> Wähle einen Vocal-Take, zoome hinein und setze Start und End. Nutze Auto und Sensitivity für Transienten, gleiche Teile für Loops oder Tap to cut für Silben. Höre die Schnitte einzeln ab. Reset setzt die Aufteilung zurück.</p>
+<p lang="en"><strong>Chop.</strong> Choose a vocal take, zoom in and set Start and End. Use Auto and Sensitivity for transients, equal divisions for loops or Tap to cut for syllables. Audition each slice. Reset clears the divisions.</p>
+<p lang="de"><strong>Assign slices to pads</strong> bevorzugt freie Bänke und Pads. 32 Slices brauchen zwei Seiten mit je 16 Pads. <strong>Split into takes</strong> erzeugt einzelne Takes. Spiele die Silben über Pad REC in neuer Reihenfolge ein.</p>
+<p lang="en"><strong>Assign slices to pads</strong> prioritizes empty banks and pads. 32 slices use two pages of 16 pads. <strong>Split into takes</strong> creates separate takes. Play the syllables in a new order using Pad REC.</p>
+<p lang="de"><strong>Fit</strong> passt die Länge ans Projekttempo an. Prüfe geschätzte BPM, Bars und Root note nach Gehör. Transponiere bei Bedarf separat zur Tonika. Bei einem kurzen Hit ohne feste Tonhöhe die Erkennung überspringen. Der FM-1 erhält beim Banktransfer den getrimmten Take mit Slice-Markern.</p>
+<p lang="en"><strong>Fit</strong> stretches audio to the project tempo. Check estimated BPM, Bars and Root note by ear. Transpose separately to the tonic if needed. Skip pitch detection for unpitched hits. Bank transfer sends the trimmed take and slice markers to the FM-1.</p>
+</section>
+<section id="arrange"><small>08 / 17</small><h2><span lang="de">Patterns, Szenen und Song</span><span lang="en">Patterns, scenes and song</span></h2>
+<p lang="de"><strong>Arrange → Steps</strong> steuert die App-Pads. 16 Patterns mit jeweils bis zu 256 Steps stehen bereit. Im 4/4-Takt entsprechen 16 Sechzehntel einem Takt. Sechs Takte brauchen 96 Steps.</p>
+<p lang="en"><strong>Arrange → Steps</strong> sequences app pads. There are 16 patterns with up to 256 steps each. In 4/4, sixteen sixteenths make one bar. Use 96 steps for six bars.</p>
+<p lang="de">Halte einen Step für Velocity, Pitch, Filter, Wahrscheinlichkeit, Timing und Ratchets. Über <strong>•••</strong> kannst du das gewählte Pad quantisieren und eine eigene Zykluslänge setzen. Swing verschiebt das Timing im Projekt. Roll erlaubt eine Note je Pad und Step.</p>
+<p lang="en">Hold a step for velocity, pitch, filter, probability, timing and ratchets. Use <strong>•••</strong> to quantize the selected pad and adjust its own cycle. Swing changes timing across the project. Roll allows one note per pad per step.</p>
+<p lang="de"><strong>Scenes</strong> speichert Kombinationen aus Pattern und Mix. Benenne die Szene, setze Farbe, Takte und Startverhalten und nutze <strong>Capture mix</strong> nach dem Einstellen der Pegel, Mutes und Loops. Restart beginnt im App-Pattern bei Step 1, Continue behält die Position. Das Startverhalten des FM-1 bleibt geräteabhängig.</p>
+<p lang="en"><strong>Scenes</strong> stores pattern and mix combinations. Name a scene, set its color, bars and start behavior and use <strong>Capture mix</strong> after setting levels, mutes and loops. Restart starts the app pattern at step 1. Continue retains phase. Hardware restart behavior is controlled separately.</p>
+<p lang="de"><strong>Song.</strong> Füge mit + Add scene zuerst S2 für vier Takte und danach S1 für acht Takte ein. Starte <strong>Loop song</strong>. Für eine reine Patternfolge verwende <strong>Loop chain</strong>. Nach Änderungen den Ablauf erneut aktivieren. Für Hardware-Cues am FM-1 SWITCH SCENES AT auf next bar setzen, erste Szene vorwählen und Cue FM-1 scenes aktivieren.</p>
+<p lang="en"><strong>Song.</strong> Use + Add scene to place S2 for four bars followed by S1 for eight. Enable <strong>Loop song</strong>. Use <strong>Loop chain</strong> for a pattern-only sequence. Re-enable the plan after editing. For hardware cues set SWITCH SCENES AT to next bar, select the first scene before starting and enable Cue FM-1 scenes.</p>
+</section>
+<section id="mix"><small>09 / 17</small><h2><span lang="de">Mixer und Live-Automation</span><span lang="en">Mixer and live automation</span></h2>
+<p lang="de"><strong>Mix → App</strong> regelt die App-Pads. Für die Hardware gibt es Levels, Sends, Track, Drums, FX und Master. Stelle CC IN am Gerät auf absolute und aktiviere CC OUT für Regler-Rückmeldungen. Ein Strich steht für einen unbekannten Wert.</p>
+<p lang="en"><strong>Mix → App</strong> controls app pads. Hardware pages include Levels, Sends, Track, Drums, FX and Master. Set hardware CC IN to absolute and enable CC OUT for knob feedback. A dash means an unknown value.</p>
+<p lang="de"><strong>Send MIDI to FM-1</strong> erst aktivieren, wenn die Zielkanäle stimmen. Diese Freigabe gilt auch für weitere MIDI-Funktionen. Ein Kit-Send arbeitet mit relativen Offsets. Track-Mutes beeinflussen die Szene. Vor dem Abrufen eines Mixes die Lautstärke prüfen.</p>
+<p lang="en">Enable <strong>Send MIDI to FM-1</strong> after checking destination channels. This switch is shared with other MIDI controls. Kit sends use relative offsets. Track mutes affect the scene. Check volume before recalling a mix.</p>
+<p lang="de"><strong>Arrange → Automation → + Lane.</strong> Ziel und CC wählen, Länge und Raster einstellen. Zeichne mit dem Finger oder wähle From, To und eine Form, dann Apply curve. Aktiviere On und MIDI-Ausgabe. Jede Spur wiederholt sich ab Transportstart. Für eigenständige Wiedergabe am FM-1 die Kurve im Geräte-Editor speichern.</p>
+<p lang="en"><strong>Arrange → Automation → + Lane.</strong> Pick target, CC, length and grid. Draw with a finger or set From, To and a shape, then Apply curve. Enable On and MIDI output. Each lane loops from transport start. To play independently of the phone, store the curve in the project editor.</p>
+</section>
+<section id="editor"><small>10 / 17</small><h2><span lang="de">FM-1 Project Editor</span><span lang="en">FM-1 project editor</span></h2>
+<p lang="de"><strong>Vor jedem Schreiben.</strong> Am FM-1 das richtige Projekt laden und in einem Slot speichern. Wiedergabe und Aufnahme stoppen, REC deaktivieren und Dialoge schließen. Unter <strong>Arrange → FM-1 project editor</strong> die Slotnummer prüfen. Ein bestätigtes Save speichert auch andere offene Änderungen des gesamten aktuellen Hardware-Projekts.</p>
+<p lang="en"><strong>Before writing.</strong> Load the intended FM-1 project and save it to a slot. Stop playback and recording, disarm REC and dismiss prompts. Open <strong>Arrange → FM-1 project editor</strong> and check the slot number. Confirming Save also commits other pending changes throughout the current hardware project.</p>
+<p lang="de"><strong>Notes.</strong> Wähle T1–T8 oder COND, P1–P8 und eine Seite von 16 Steps. Zoom in zeigt acht Steps. Tippe auf die Zahl, um einen Step auszuwählen, oder auf eine Zelle, um eine Note oder einen Drum-Hit umzuschalten. Wechsle bei Bedarf die Oktave. Pro melodischem Step sind vier Töne möglich.</p>
+<p lang="en"><strong>Notes.</strong> Pick T1–T8 or COND, P1–P8 and a 16-step page. Zoom in shows eight steps. Tap a number to select a step or a cell to toggle a note or drum hit. Change octave as needed. Melodic steps hold up to four notes.</p>
+<p lang="de"><strong>Velocity</strong> ändert den Anschlag, <strong>Gate</strong> die Länge, <strong>Nudge</strong> verschiebt den Einsatz. Die Patternlänge gilt für alle Seiten. Kürzen blendet spätere Steps aus. Clear step entfernt die sichtbaren Noten und Step-Werte. Tricks, Bedingungen und zusätzliche Hit-Daten bleiben erhalten.</p>
+<p lang="en"><strong>Velocity</strong> sets attack strength, <strong>Gate</strong> sets duration and <strong>Nudge</strong> shifts timing. Pattern length applies across pages. Shortening hides later steps. Clear step clears visible notes and step values. Tricks, conditions and extra hit data remain in place.</p>
+<p lang="de"><strong>Save to FM-1</strong> vor dem Seitenwechsel drücken. Edited bedeutet lokale Änderungen. Verified erscheint nach Bestätigung durch die Firmware und erfolgreichem Rücklesen. Bei zwischenzeitlich geänderten Daten die eigene Änderung notieren, <strong>Reload</strong> wählen und neu eintragen. Nach einem Verbindungsabbruch zuerst den Gerätestand prüfen.</p>
+<p lang="en">Press <strong>Save to FM-1</strong> before switching pages. Edited indicates local changes. Verified appears after firmware confirmation and a matching readback. If the device data changed, note your edit, choose <strong>Reload</strong> and reapply it. After a disconnect, inspect the device before retrying.</p>
+</section>
+<section id="song"><small>11 / 17</small><h2><span lang="de">Hardware-Szenen und Song</span><span lang="en">Hardware scenes and song</span></h2>
+<p lang="de"><strong>Scenes</strong> wählt eine von 32 Szenen. Lege für die acht Tracks Patterns oder Off fest. Prüfe Mutes und die Zuweisungen für COND, THROW und MOD. Bei einer leeren Szene übernimmt die Firmware weitere Einstellungen aus der aktiven Szene. Speichere die Szene einzeln.</p>
+<p lang="en"><strong>Scenes</strong> selects one of 32 scenes. Assign patterns or Off for the eight tracks. Check mutes and assignments for COND, THROW and MOD. When creating an empty scene the firmware takes other settings from the active scene. Save each scene separately.</p>
+<p lang="de"><strong>Beispiel.</strong> Prüfe zuerst, dass S2 nur die Drums und S1 den vollen Mix enthält. Unter <strong>Song</strong> S2 mit 4 bars und S1 mit 8 bars eintragen. Mit ↑ verschieben oder × entfernen. Once oder Loop einstellen. Je Teil sind bis zu 64 Takte möglich, insgesamt bis zu 64 Teile. Für Übergänge einen Cut oder einen Riser mit Tail wählen.</p>
+<p lang="en"><strong>Example.</strong> Check that S2 contains drums alone and S1 has the full mix. In <strong>Song</strong>, enter S2 with 4 bars followed by S1 with 8 bars. Move parts up with ↑ or remove with ×. Choose Once or Loop. Each of up to 64 parts can run for 64 bars. For transitions choose a cut or a riser with a tail.</p>
+<p lang="de"><strong>From app</strong> ersetzt die Liste im Editor. <strong>To app</strong> ersetzt die App-Songliste. Übertragen werden nur Szenennummern und Taktzahlen. Prüfe die Zuordnung und speichere den Hardware-Song ausdrücklich. Teste ihn anschließend im Song-Modus des FM-1.</p>
+<p lang="en"><strong>From app</strong> replaces the editor list. <strong>To app</strong> replaces the app song list. Only scene numbers and bar counts transfer. Check assignments and explicitly save the hardware song. Test it using song playback on the FM-1.</p>
+</section>
+<section id="mod"><small>12 / 17</small><h2><span lang="de">Locks, MOD und FX II</span><span lang="en">Locks, MOD and FX II</span></h2>
+<p lang="de"><strong>Locks</strong> steuert Parameter eines Track-Patterns. Smooth gilt für das ganze Pattern. <strong>MOD</strong> hat eigene Patterns mit Zielen für Tracks, FX und Master. Die MOD-Länge wirkt auf alle Spuren dieses MOD-Patterns. Ein Punkt kennzeichnet vorhandene Spuren.</p>
+<p lang="en"><strong>Locks</strong> controls parameters of a track pattern. Smooth applies to the whole pattern. <strong>MOD</strong> has separate patterns targeting tracks, FX and master. MOD length affects all lanes of that MOD pattern. A dot marks existing lanes.</p>
+<p lang="de"><strong>Beispiel für einen FX-II-Send.</strong> Unter MOD die sendende Instrumentenspur wählen, etwa T2. Den Parameter mit fx II auswählen. Das Ziel FX II selbst öffnet die Regler des Effektgeräts. Bei einem Kit auf den richtigen Drum-Sound achten. Die angebotenen Parameter stammen aus der Firmware.</p>
+<p lang="en"><strong>FX II send example.</strong> In MOD select the sending instrument track, such as T2. Pick its fx II parameter. Choosing FX II itself targets the effect unit controls. In a kit check the drum sound. The firmware supplies the parameter list.</p>
+<p lang="de">Wähle ein freies MOD-Pattern. Stelle für vier 4/4-Takte 64 Steps ein, zeichne einen langsamen Anstieg und wähle Ramp. Speichere. Unter Scenes dasselbe MOD-Pattern zuweisen und erneut speichern. Spiele die Szene mit hörbarem Effekt ab. Prüfe bei Stille auch Send, Effekt und Rückweg.</p>
+<p lang="en">Pick an unused MOD pattern. Set 64 steps for four bars of 4/4, draw a gradual increase and choose Ramp. Save. In Scenes assign that same MOD pattern and save again. Play the scene with an audible effect. If it stays dry, check send, effect and return levels.</p>
+<p lang="de"><strong>Scale from</strong> streckt eine App-Spur auf die aktive Länge und skaliert Werte in den Parameterbereich. Unset entfernt einen Wert. Clear lane löscht alle 256 Werte einschließlich ausgeblendeter Steps. Eine vollständig leere MOD-Spur wird beim Speichern entfernt.</p>
+<p lang="en"><strong>Scale from</strong> stretches an app lane to the active length and scales values to the parameter range. Unset clears one value. Clear lane clears all 256 values including hidden steps. A fully empty MOD lane is removed on save.</p>
+</section>
+<section id="perform"><small>13 / 17</small><h2><span lang="de">Performance und Macros</span><span lang="en">Performance and macros</span></h2>
+<p lang="de"><strong>Perform</strong> bietet ein XY-Feld. Effekt auswählen und horizontal die Intensität, vertikal den Mix steuern. Latch FX hält den Effekt nach dem Loslassen. Zum Beenden lösen. Über Scenes wechselst du während des Spielens die Szene.</p>
+<p lang="en"><strong>Perform</strong> offers an XY pad. Select an effect and drag horizontally for intensity and vertically for mix. Latch FX holds the effect after release. Release the latch to end it. Use Scenes to switch scenes while performing.</p>
+<p lang="de"><strong>Macros</strong> verbindet eine Effektgeste, einen Szenenwechsel oder mehrere MIDI-Bewegungen mit einem Pad. Hold wirkt beim Halten, Toggle rastet ein. Beide kehren bei MIDI zum bekannten Ausgangswert oder From zurück. Ramp fährt über die eingestellten Takte bis To und bleibt dort. Vor der Show einmal bei niedriger Lautstärke testen.</p>
+<p lang="en"><strong>Macros</strong> maps an effect gesture, scene change or several MIDI moves to a pad. Hold acts while pressed. Toggle latches. Both return MIDI controls to the last known value or From. Ramp moves over the selected bars to To and stays there. Test at low volume before a show.</p>
+<p lang="de"><strong>Resample</strong> nimmt den bearbeiteten App-Mix auf ein freies Pad auf. Spiele das Ergebnis einzeln ab, bevor du es zusammen mit dem Original verwendest. <strong>••• → Stop all</strong> löst hängende Noten und beendet aktive Gesten.</p>
+<p lang="en"><strong>Resample</strong> records the processed app mix to a free pad. Audition it alone before layering it with the original. <strong>••• → Stop all</strong> releases stuck notes and stops active gestures.</p>
+</section>
+<section id="bank"><small>14 / 17</small><h2><span lang="de">Samplebank übertragen</span><span lang="en">Transfer the sample bank</span></h2>
+<p lang="de"><strong>••• → FM-1 &amp; sample bank → Read sample bank.</strong> Stoppe das Gerät und lies die Bank frisch aus. Sichere über Back up eine Kopie und speichere sie extern. Die Hardware-Bank ist projektübergreifend. Andere Projekte können dieselben Plätze nutzen.</p>
+<p lang="en"><strong>••• → FM-1 &amp; sample bank → Read sample bank.</strong> Stop the device and read the bank afresh. Use Back up and save an external copy. The hardware bank is shared across projects. Other projects may depend on the same slots.</p>
+<p lang="de">Über <strong>Add take</strong> oder aus Chop über <strong>Add to FM-1 bank</strong> einen Take vormerken. Prüfe Belegung, Speicherbedarf und welche Sounds erhalten bleiben. <strong>Wavetable</strong> ist für Wavetables gedacht. <strong>Factory from backup</strong> nutzt die Werkssounds einer Sicherung.</p>
+<p lang="en">Stage a take via <strong>Add take</strong> or <strong>Add to FM-1 bank</strong> in Chop. Review slots, capacity and retained sounds. <strong>Wavetable</strong> is for wavetable data. <strong>Factory from backup</strong> uses factory sounds from a backup.</p>
+<p lang="de"><strong>Send bank</strong> überträgt die vorbereitete Bank. USB angeschlossen lassen und das Rücklesen abwarten. Bei Platzmangel einen kürzeren Take verwenden. Erase bank löscht die Bank. Es ist kein notwendiger Schritt beim Hinzufügen.</p>
+<p lang="en"><strong>Send bank</strong> transfers the staged bank. Keep USB connected and wait for readback. If space runs out, try a shorter take. Erase bank clears the bank. Adding a sample does not require erasing first.</p>
+</section>
+<section id="backup"><small>15 / 17</small><h2><span lang="de">Backup und Wiederherstellung</span><span lang="en">Backup and restore</span></h2>
+<p lang="de"><strong>Projects → FM-1 backup</strong> betrifft das gesamte Standardgerät. Eine Wiederherstellung ersetzt alle Projektslots und Presets. Speichere zuerst am FM-1, stoppe die Wiedergabe und verbinde das Gerät.</p>
+<p lang="en"><strong>Projects → FM-1 backup</strong> covers the entire standard device. A restore replaces all project slots and presets. Save on the FM-1 first, stop playback and connect.</p>
+<p lang="de"><strong>Back up and attach</strong> erfasst die Projekte, Presets und Samplebank und hängt das Abbild an das App-Projekt. <strong>Download .loom8</strong> speichert eine externe Kopie. Prüfe, dass die Datei vorhanden ist. <strong>Attach .loom8</strong> öffnet eine vorhandene Sicherung ohne sofortiges Schreiben.</p>
+<p lang="en"><strong>Back up and attach</strong> captures projects, presets and the sample bank and attaches the image to the app project. <strong>Download .loom8</strong> saves an external copy. Verify that the file exists. <strong>Attach .loom8</strong> opens a previous backup without immediately writing it.</p>
+<p lang="de"><strong>Restore projects &amp; presets</strong> erzeugt vorab eine Sicherheitskopie. Bestätige erst nach Prüfung der Zielhardware und folge der Aufforderung am Gerät. Warte auf RESTORED. Gerät neu starten, erneut verbinden und erst dann <strong>Restore bank</strong> verwenden. Zum Schluss ein Projekt laden und die Samples prüfen.</p>
+<p lang="en"><strong>Restore projects &amp; presets</strong> makes a safety copy first. Verify the destination before confirming and follow the device prompt. Wait for RESTORED. Restart, reconnect and only then use <strong>Restore bank</strong>. Finally load a project and check the samples.</p>
+</section>
+<section id="offline"><small>16 / 17</small><h2><span lang="de">Offline und Reisen</span><span lang="en">Offline and travel</span></h2>
+<p lang="de">Im normalen Studio unter <strong>••• → Save for offline use</strong> den Abschluss für alle 76 Samples abwarten. Die verfügbare Offline-Funktion hängt vom Browser ab. Dieses Handbuch kann auch über Drucken als PDF gespeichert werden.</p>
+<p lang="en">In regular Studio use <strong>••• → Save for offline use</strong> and wait for all 76 samples. Offline support depends on the browser. You can also print this guide to PDF.</p>
+<p lang="de"><strong>Travel</strong> enthält die Sounds in einer einzigen HTML-Datei. In MIDIWeb die Seite vollständig laden und über Make Available Offline sichern. Das Handbuch separat speichern. Exportiere dein Projekt vor dem Browserwechsel und importiere es am Ziel. Im Flugmodus neu öffnen, mehrere Pads spielen und USB testen.</p>
+<p lang="en"><strong>Travel</strong> includes sounds in a single HTML file. In MIDIWeb let the page load fully and use Make Available Offline. Save the guide separately. Export the project before switching browsers and import at the destination. Reopen in airplane mode, play several pads and test USB.</p>
+<p lang="de"><strong>Vor der Abreise</strong> Datenkabel, Stromversorgung, Kopfhörer, .loomweb und .loom8 einpacken. Browserdaten können entfernt werden. Halte die App während der Wiedergabe im Vordergrund. Passe unter Appearance und Landscape camera das Layout an.</p>
+<p lang="en"><strong>Before leaving</strong> pack the data cable, power supply, headphones, .loomweb and .loom8. Browser data can be evicted. Keep the app in the foreground during playback. Use Appearance and Landscape camera to adjust the layout.</p>
+</section>
+<section id="help"><small>17 / 17</small><h2><span lang="de">Fehlerhilfe</span><span lang="en">Troubleshooting</span></h2>
+<p lang="de"><strong>Kein Gerät oder No reply.</strong> USB-Datenkabel, USB PORT standard, MIDI- und SysEx-Rechte prüfen. Andere MIDI-Tabs schließen. Funktionieren Noten, aber der Editor antwortet nicht, prüfe die USB5-Version. Bei laufendem Update keine Kabel abziehen.</p>
+<p lang="en"><strong>No device or No reply.</strong> Check data cable, standard USB PORT and MIDI and SysEx permissions. Close competing MIDI tabs. If notes work but the editor stays silent, check the USB5 version. Leave cables attached during updates.</p>
+<p lang="de"><strong>Kein Ton oder doppelte Schläge.</strong> Erst ein lokales Pad testen. Bei Stille App mix, Mutes, Lautstärke und USB RETURN prüfen. Bei Dopplung MIDI input auf Off stellen, Layer deaktivieren und prüfen, ob der Step bereits programmiert ist.</p>
+<p lang="en"><strong>Silent or double hits.</strong> Test a local pad first. For silence check App mix, mutes, volume and USB RETURN. For doubles turn MIDI input Off, disable layering and check whether the step is already programmed.</p>
+<p lang="de"><strong>Falscher Takt.</strong> Clock nur von einer Quelle senden. Vom Stopp aus am FM-1 starten. Bei Szenenwechseln die Patternlängen und Restart prüfen. Bei Timingproblemen im Live-Set Übergänge mit dem tatsächlichen Gerät testen.</p>
+<p lang="en"><strong>Wrong bar.</strong> Use a single clock source. Start the FM-1 from stopped. Check pattern lengths and Restart at scene changes. Test transitions with the actual hardware before live use.</p>
+<p lang="de"><strong>No free pages or lanes.</strong> Der Speicher wird von mehreren Patterns geteilt. Nach einem Backup ungenutzte Daten am Gerät prüfen oder ein anderes Projekt verwenden. <strong>Save failed</strong> oder fehlende Bestätigung bedeutet, dass der Speicherstand unsicher ist. Nicht blind erneut schreiben. Prüfe Gerät und Slot und lies neu ein.</p>
+<p lang="en"><strong>No free pages or lanes.</strong> Memory is shared across patterns. After backing up, inspect unused data on the device or switch projects. <strong>Save failed</strong> or missing confirmation leaves the saved state uncertain. Check the device and slot and read again before another write.</p>
+</section><a href="#">↑ LOOM-8</a><a href="./">Web Studio ↗</a>
+</article></main>
+<script>
+const input=document.querySelector('#search'),language=document.querySelector('#lang'),nav=document.querySelector('nav');
+const sections=[...document.querySelectorAll('section')],url=new URL(location.href);
+language.value=(url.searchParams.get('lang')||navigator.language).startsWith('de')?'de':'en';
+function render(){
+ const lang=language.value,q=input.value.trim().toLowerCase();
+ document.documentElement.lang=lang;
+ input.placeholder=lang==='de'?'Handbuch durchsuchen':'Search the guide';
+ nav.replaceChildren();
+ for(const section of sections){
+  const [title,...body]=section.querySelectorAll('[lang="'+lang+'"]');
+  section.hidden=![title,...body].some(el=>el.textContent.toLowerCase().includes(q));
+  if(section.hidden)continue;
+  const a=document.createElement('a');
+  a.href='#'+section.id;
+  a.textContent=section.querySelector('small').textContent.slice(0,2)+'  '+title.textContent;
+  nav.append(a)
+ }
+ document.querySelector('#empty').hidden=!!nav.children.length
+}
+language.onchange=()=>{
+ const u=new URL(location.href);u.searchParams.set('lang',language.value);
+ history.replaceState(null,'',u);input.value='';render();document.querySelector(':target')?.scrollIntoView()
+};
+input.oninput=render;
+window.onbeforeprint=()=>{input.value='';render()};
+render()
+</script></body></html>

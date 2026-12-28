@@ -8,7 +8,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Install USB3 · LOOM-8 Companion</title>
+<title>Install USB5 · LOOM-8 Companion</title>
 <style>
   /* light: the coral and the dim brown darkened just enough for 4.5:1 on the cream (and white on the coral) */
   :root { --bg: #faf4e8; --fg: #48392f; --dim: #6e5c4b; --accent: #b84a1e; --on-accent: #fff; --bad: #a3271b; --focus: #1f6fd1; }
@@ -69,11 +69,11 @@
 <body>
 <main>
   <a href="../">← LOOM-8 Companion</a>
-  <p class="notice"><b>Unofficial 0.44-USB3 · Standard FM-1 only.</b>
+  <p class="notice"><b>Experimental 0.44-USB5 · Standard FM-1 only.</b> Tested in simulation. Physical hardware verification is pending. <a href="../app/guide.html#install">Read the update guide</a>.
   Use this build only on a standard FM-1 running LOOM-8. Do not install on LOOM-8 SD.
   Save your project, set USB PORT to standard and back up all projects and samples.
   Close the backup tab and other MIDI apps. Use desktop Chrome or Edge over USB.</p>
-  <h1>Install LOOM-8 0.44-USB3</h1>
+  <h1>Install LOOM-8 0.44-USB5</h1>
   <p data-t="intro">Connect the FM-1 by USB, then press Install. It works in Chrome or Edge; the browser asks once to allow MIDI: allow it.</p>
   <p data-t="warn">Do not unplug the USB cable while writing.</p>
   <div id="mbootopt" hidden>
@@ -86,7 +86,7 @@
   <p><button type="button" id="go" disabled data-t="install">Install</button></p>
   <label class="sr" for="bar" data-t="progress">Progress</label>
   <progress id="bar" max="100" value="0"></progress>
-  <p class="small">Wait for the restart and resource transfer to finish. Confirm VERSION 0.44-USB3 and USB RETURN under SETTINGS.
+  <p class="small">Wait for the restart and resource transfer to finish. Confirm VERSION 0.44-USB5 and USB RETURN under SETTINGS.
   <a href="../#usb">Set up iPhone audio and sync</a></p>
   <p id="status" role="status"></p>
   <p id="alert" role="alert"></p>
@@ -139,11 +139,11 @@
 <footer>
   <p class="small">LOOM-8 is built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments<span class="sr" data-t="newtab"> (opens in a new tab)</span></a>. Knit's unison (the supersaw): after NuSaw (MIT). Tartan: Chordism (schwung-chordism, MIT). The gate: Open-XY's Trance Gate (MIT). Cane and voile: Mutable Instruments Braids by Emilie Gillet (MIT). Acid: X0X's 303, from Open303 by Robin Schmidt (MIT), with jc303's Devilfish ranges by midilab and dm-Rat's RAT drive by Dave Mollen (GPL-3.0). Reverb: the plate after 9W9 by athousanddetails (with permission), the PlayStation modes PSXVerb (MIT). The 909 kick, snare and clap: renders of 9W9 by athousanddetails (with permission); the 909 models: 9W9's circuits (GPL-3.0); the hat and the 909 cymbals: ER-99's samples by Matthew Cieplak, through 9W9 (GPL-3.0). The x drums: after MACHINEDRUM by Omodaka9375 (MIT); sophie: Sophie by Matt Estela (MIT); clang: digisophie (MIT). Bluetooth: Optimist's stack by Henri David (MPL-2.0), with Android's SBC encoder (Apache-2.0), micro-ecc by Kenneth MacKay (BSD-2-Clause) and the radio's set-up after JieLi's AC79 SDK (Apache-2.0). The singing bowl: hollandm on Freesound (CC0). Fonts: Barlow, Terminus (SIL OFL 1.1).<br>
     Fonts: Barlow Semi Condensed (SIL OFL 1.1). M-VAVE and FM-1 are trademarks of their respective owners.<br>
-    <span data-t="license"></span> <a href="https://github.com/Similly/fm1-loom/tree/11ec22ed96e84dca00a643f6a97165a09941b3dc" target="_blank" rel="noopener">Similly/fm1-loom · USB3<span class="sr" data-t="newtab"> (opens in a new tab)</span></a></p>
-<p class="small">Modified USB3 installer · <a href="../firmware/SHA256SUMS.txt">SHA-256</a> ·
+    <span data-t="license"></span> <a href="https://github.com/Similly/fm1-loom/tree/1450ef69f4b62621fedeeee2391827bc060a8b8f" target="_blank" rel="noopener">Similly/fm1-loom · USB5<span class="sr" data-t="newtab"> (opens in a new tab)</span></a></p>
+<p class="small">Modified USB5 installer · <a href="../firmware/SHA256SUMS.txt">SHA-256</a> ·
   <a href="../firmware/GPL-3.0.txt">GPLv3</a> · <a href="../firmware/MPL-2.0.txt">MPL 2.0</a> ·
   <a href="../firmware/Apache-2.0.txt">Apache 2.0</a> · <a href="../firmware/BSD-2-Clause-micro-ecc.txt">BSD</a></p>
-  <p class="small">Corresponding source including both submodules (ZIP) · <a href="https://github.com/Similly/fm1-loom/archive/11ec22ed96e84dca00a643f6a97165a09941b3dc.zip">Similly/fm1-loom (.)</a> · <a href="https://github.com/charlesvestal/fm1-base/archive/c4dfa209dc90a267d1a7e52da5721777d9329ea6.zip">charlesvestal/fm1-base (base)</a> · <a href="https://github.com/hugelton/felucca-bsp/archive/5e54988edf17cb2c189de1c1abbfcbbc92541824.zip">hugelton/felucca-bsp (base/bsp)</a>. Place the submodules in the directories shown. <a href="../#build">Build instructions</a></p>
+  <p class="small">Corresponding source including both submodules (ZIP) · <a href="https://github.com/Similly/fm1-loom/archive/1450ef69f4b62621fedeeee2391827bc060a8b8f.zip">Similly/fm1-loom (.)</a> · <a href="https://github.com/charlesvestal/fm1-base/archive/c4dfa209dc90a267d1a7e52da5721777d9329ea6.zip">charlesvestal/fm1-base (base)</a> · <a href="https://github.com/hugelton/felucca-bsp/archive/5e54988edf17cb2c189de1c1abbfcbbc92541824.zip">hugelton/felucca-bsp (base/bsp)</a>. Place the submodules in the directories shown. <a href="../#build">Build instructions</a></p>
 </footer>
 <script type="module">
 // SPDX-License-Identifier: MPL-2.0
@@ -967,7 +967,7 @@ const TEXT = {
     intro: "Connect the FM-1 by USB, then press Install. It works in Chrome or Edge; the browser asks once to allow MIDI: allow it.",
     newtab: " (opens in a new tab)", progress: "Progress", pct: ", {n} percent",
     warn: "Do not unplug the USB cable while writing.",
-    install: "Install USB3",
+    install: "Install USB5",
     manual: "Back to LOOM-8",
     direct: "Connect the USB cable directly to the computer. No probe or Transporter is needed.",
     brick: "If the FM-1 no longer starts, a Mac can put the stock firmware back:",
@@ -1069,7 +1069,7 @@ const log = (t) => {
   if (atEnd) el.scrollTop = el.scrollHeight;
 };
 let image = null, boot = null, res = null;
-const meta = {"version": "0.44-USB3", "product": "FM-1_10004400", "backup": true, "pkg": "../firmware/loom-0.44-usb3.fwsc", "res": "../firmware/loom-0.44-usb3-res.bin", "pkgHash": "5d64b833a119c75cfd451f288293559c43d5485c6fe9c115a376d656b11c5598", "resHash": "bca1106259abaddc0f97450e56596026bb41a8b3c325b98817ec04edff58b1eb"};
+const meta = {"version": "0.44-USB5", "product": "FM-1_10004400", "backup": true, "pkg": "../firmware/loom-0.44-usb5.fwsc", "res": "../firmware/loom-0.44-usb5-res.bin", "pkgHash": "f0bb1049482605fe97f5dbf235c4f08b02860bcf8abfba9fcaaf29a0ba6eef09", "resHash": "bca1106259abaddc0f97450e56596026bb41a8b3c325b98817ec04edff58b1eb"};
 /* the firmware's own steps around an install (its site's install_app script, or none): before(midi, ui) runs before
    anything is written, may ask (ui.ask) and returns its state, or false to stop there; after(midi, ui, state) once
    the new firmware has started (it waits for it itself). A failure in after is said, the install stays done */

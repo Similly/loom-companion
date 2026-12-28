@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-const version='loom-studio-v5';
-const shell=['./','./index.html','./studio.js','./engine.js','./style.css','./manifest.webmanifest','./icon.png',
- './lib/dsp.js','./lib/fm1.js','./lib/loom_samples.js','./lib/fm1ports.js','./lib/idb.js','./lib/waveform.js','./samples/index.json'];
+const version='loom-studio-v8';
+const shell=['./','./index.html','./guide.html','./studio.js','./engine.js','./style.css','./manifest.webmanifest','./icon.png',
+ './lib/device.js','./lib/editor.js','./lib/backup.js','./lib/model.js','./lib/dsp.js','./lib/fm1.js','./lib/loom_samples.js','./lib/fm1ports.js','./lib/idb.js','./lib/waveform.js','./samples/index.json'];
 const sounds='loom-clips-v1';
 async function announce(message){
  for(const win of await self.clients.matchAll({includeUncontrolled:true}))if(win.url.startsWith(self.registration.scope))win.postMessage(message)

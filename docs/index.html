@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LOOM-8 Companion · iPhone &amp; M-VAVE FM-1</title>
-<meta name="description" content="Play chords, chop samples and sync with your M-VAVE FM-1. Install the iPhone app and USB3 firmware, then make your first beat.">
+<meta name="description" content="Play chords, chop samples and sync with your M-VAVE FM-1. Edit patterns, Conductor chords, scenes and automation with Web Studio and the experimental USB5 firmware.">
 <meta name="theme-color" content="#f5f3ed">
 <link rel="icon" href="site/mark.svg">
 <link rel="stylesheet" href="site/style.css">
@@ -13,7 +13,7 @@
 <body id="top">
 <header><nav class="wrap" aria-label="Main navigation">
 <a class="brand" href="#top"><img src="site/mark.svg" width="32" height="32" alt="">LOOM-8 <span>Companion</span></a>
-<a href="#setup">Setup</a><a href="#guide">Guide</a><a href="#hilfe">Help</a>
+<a href="#setup">Setup</a><a href="app/guide.html">User guide</a><a href="#hilfe">Help</a>
 <a class="git" href="https://github.com/Similly/loom-companion/tree/ios">GitHub ↗</a>
 </nav></header>
 <main>
@@ -21,8 +21,8 @@
 <div class="intro">
 <p class="tag"><i></i> M-VAVE FM-1 &nbsp;+&nbsp; iPhone</p>
 <h1>Your FM-1.<br><em>More room to play.</em></h1>
-<p class="lead">Chop vocals, play chords and layer samples over your beat. Your FM-1 sets the tempo and keeps all eight instrument tracks.</p>
-<div class="buttons"><a class="btn" href="app/">Open web app <b>↗</b></a><a class="textlink" href="install/">Web installer ↗</a></div>
+<p class="lead">Chop vocals and build beats in your browser. Connect your FM-1 to edit notes, arrange scenes and draw automation directly into your hardware project.</p>
+<div class="buttons"><a class="btn" href="app/">Open web app <b>↗</b></a><a class="textlink" href="install/">USB5 installer ↗</a><a class="textlink" href="app/guide.html">User guide ↗</a></div>
 </div>
 <div class="art"><div class="disc"></div>
 <img class="phone back" src="site/Factory.png" alt="Sample library with waveforms, favorites and the Chop button">
@@ -33,18 +33,21 @@
 
 <section id="setup" class="wrap block">
 <div class="col"><p class="tag">01 / Setup</p><h2>Get connected.</h2>
-<p>Try the app on its own first. Add USB3 for a shared headphone mix, automatic instrument detection and direct Conductor control.</p>
-<div class="index"><a href="#app">01 &nbsp; iPhone app</a><a href="#firmware">02 &nbsp; Firmware</a><a href="#usb">03 &nbsp; USB &amp; sync</a><a href="#beat">04 &nbsp; Make your first beat ↓</a></div></div>
+<p>Try the app on its own first. USB5 adds the project editor and includes USB audio, Conductor control and mixer feedback.</p>
+<div class="index"><a href="#app">01 &nbsp; Web Studio</a><a href="#firmware">02 &nbsp; Firmware</a><a href="#usb">03 &nbsp; USB &amp; sync</a><a href="#beat">04 &nbsp; Make your first beat ↓</a></div></div>
 <div>
 <article id="app">
 <p class="tag">01 &nbsp; / &nbsp; Web studio</p><h3>Play in your browser</h3>
 <a class="btn orange" href="app/">Launch studio ↗</a>
 <ol>
-<li><strong>Try it now.</strong> Tap a loaded pad, then open Sequencer, select the sound and tap steps. Press Play to hear your loop. Safari supports local sampling. For USB MIDI on iPhone, open this page in <a href="https://apps.apple.com/de/app/midiweb-browser/id6757226617">MIDIWeb Browser</a>. No Xcode or weekly signing required.</li>
+<li><strong>Try it now.</strong> Tap a loaded pad, then open Arrange → Steps, select the sound and tap steps. Press Play to hear your loop. Safari supports local sampling. For USB MIDI on iPhone, open this page in <a href="https://apps.apple.com/de/app/midiweb-browser/id6757226617">MIDIWeb Browser</a>. No Xcode or weekly signing required.</li>
 <li><strong>Connect your FM-1.</strong> Use a USB data cable. Tap Connect FM-1, allow MIDI and SysEx, then press PLAY on the hardware. Choose Samples in Play for local pads. Use the browser menu → Open Site as App to hide the address bar. A small exit handle remains.</li>
 <li><strong>Take it offline.</strong> Open the <a href="app/travel.html">Travel edition (about 36 MB)</a> in MIDIWeb and choose Make Available Offline. It includes all 76 sounds. Reopen the saved page in airplane mode and try a sample before leaving. In browsers with offline caching, the regular studio also reports progress under •••.</li>
 <li><strong>Keep a backup.</strong> Use ••• → Export session and save the file in Files. Browser storage can be cleared. Use Import session to move between web editions. Native projects are separate.</li>
 </ol>
+<h4>Edit a saved FM-1 project</h4>
+<p>With experimental USB5, stop the FM-1 and open <b>Arrange → FM-1 project editor</b>. Load a pattern, edit the piano roll or Conductor, change song parts and scene assignments, or draw Locks and MOD curves. Save writes the entire current slot. The editor then reads back your edit.</p>
+<p class="links"><a href="app/guide.html#editor">Project editor walkthrough ↗</a><a href="app/guide.html?lang=de">Deutsches Handbuch ↗</a></p>
 <p>Keep the studio in the foreground. Audio routing, available recording channels and latency depend on the browser and the connected device. The guide below also covers the native app, whose controls may differ.</p>
 </article>
 <article id="native"><p class="tag">Mac · Xcode · iOS 17+</p><h3>Install the native iPhone app</h3>
@@ -61,37 +64,38 @@
 </article>
 
 <article id="firmware">
-<p class="tag">02 &nbsp; / &nbsp; Optional · Desktop Chrome or Edge</p><h3>Install LOOM-8 0.44-USB3</h3>
-<aside class="warn"><strong>Standard FM-1 with LOOM-8 only.</strong> This is an unofficial build. Do not use it with LOOM-8 SD. If you are unsure which model or firmware you have, stop here. Losing power during installation can leave the device unable to start.</aside>
+<p class="tag">02 &nbsp; / &nbsp; Optional · Desktop Chrome or Edge</p><h3>Install LOOM-8 0.44-USB5</h3>
+<aside class="warn"><strong>Standard FM-1 with LOOM-8 only.</strong> Experimental community build. Simulator and update tests passed. Verification on physical hardware is pending. Do not use it with LOOM-8 SD. If you are unsure which model or firmware you have, stop here. Losing power during installation can leave the device unable to start.</aside>
 <h4>1. Back up your work</h4>
 <p>Stop playback and save your project. Set <b>GLO → SEL → SETTINGS → USB PORT</b> to <b>standard</b>. Connect the FM-1 directly to your computer with a USB data cable. Back up all projects and samples. Check that the file was saved, then close the backup tab and other MIDI apps.</p>
 <a class="textlink" href="https://charlesvestal.github.io/fm1-loom/backup/" target="_blank" rel="noopener">Open LOOM-8 backup ↗</a>
 <h4>2. Update over USB</h4>
-<p>Open the web installer in desktop Chrome or Edge. It checks both the firmware and its resources before enabling <b>Install USB3</b>. Confirm your backup and model, then allow MIDI access including SysEx. Keep the tab open and the cable connected through the restart and resource transfer.</p>
-<a class="btn orange" href="install/">Open web installer <b>↗</b></a>
+<p>Open the web installer in desktop Chrome or Edge. It checks both the firmware and its resources before enabling <b>Install USB5</b>. Confirm your backup and model, then allow MIDI access including SysEx. Keep the tab open and the cable connected through the restart and resource transfer.</p>
+<a class="btn orange" href="install/">Open USB5 installer <b>↗</b></a>
+<p class="links"><a href="app/guide.html#install">Update checklist</a><a href="firmware/SHA256SUMS.txt">SHA-256</a><a href="install/usb3.html">Previous USB3 installer</a></p>
 <h4>3. Check your version</h4>
-<p>Wait for the installer to finish. Under <b>GLO → SEL → SETTINGS</b> check for <b>VERSION 0.44-USB3</b> and <b>USB RETURN</b>. The numeric update ID 0.44 is shared with the original build.</p>
+<p>Wait for the installer to finish. Under <b>GLO → SEL → SETTINGS</b> check for <b>VERSION 0.44-USB5</b> and <b>USB RETURN</b>. The numeric update ID 0.44 is shared with the original build.</p>
 <p class="links"><a href="#usb">Set up USB audio ↓</a><a href="#rueckweg">Restore standard LOOM-8 ↓</a></p>
 <details id="build"><summary>Alternative · Build from source on macOS</summary>
 <p>For a manual install, use Git, Python 3 with Pillow and libraqm, Rust 1.85+ with Cargo, and Docker Desktop with Linux/amd64 support. Start Docker. Run each block in the same terminal, starting in a new directory. Stop if a command fails.</p>
 <pre><code>git clone --branch usb-monitor https://github.com/Similly/fm1-loom.git
 cd fm1-loom
-git checkout --detach 11ec22ed96e84dca00a643f6a97165a09941b3dc
+git checkout --detach 1450ef69f4b62621fedeeee2391827bc060a8b8f
 git submodule update --init --recursive</code></pre>
 <p>Follow the <a href="https://github.com/Similly/fm1-loom/blob/usb-monitor/BUILDING.md">build prerequisites</a> to install UPKR, the JieLi toolchain and the AC79 SDK. Skip components you have already installed.</p>
 <pre><code>cargo install --locked --git https://github.com/exoticorn/upkr --rev a9e56d9d50d1f64cab7590f2c584a12b173e7715 upkr
 base/tools/get_toolchain.sh
 git clone https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git -b AC79NN_SDK_V1.2.1_2023-12-13 --depth 1 ~/fw-AC79_AIoT_SDK</code></pre>
 <p>Build the standard firmware and put both files in the release directory. The checksums below detect subsequent changes to your local files.</p>
-<pre><code>./build.sh --release 0.44-usb3
+<pre><code>./build.sh --release 0.44-usb5
 mkdir -p build/usb-monitor
-cp app/build/loom-0.44-usb3.fwsc app/build/loom-0.44-usb3-res.bin build/usb-monitor/
-(cd build/usb-monitor &amp;&amp; shasum -a 256 loom-0.44-usb3.fwsc loom-0.44-usb3-res.bin &gt; SHA256SUMS)
+cp app/build/loom-0.44-usb5.fwsc app/build/loom-0.44-usb5-res.bin build/usb-monitor/
+(cd build/usb-monitor &amp;&amp; shasum -a 256 loom-0.44-usb5.fwsc loom-0.44-usb5-res.bin &gt; SHA256SUMS)
 python3 -m venv build/installer
 build/installer/bin/python -m pip install mido python-rtmidi</code></pre>
 <p>Verify the package locally without writing to the device.</p>
 <pre><code>./Install-USB-Monitor.command --check</code></pre>
-<p>Expect two <b>OK</b> results and <b>0.44-USB3 · FM-1 Standard</b>. Only after verifying your backup and model, start the installer.</p>
+<p>Expect two <b>OK</b> results and <b>0.44-USB5 · FM-1 Standard</b>. Only after verifying your backup and model, start the installer.</p>
 <pre><code>./Install-USB-Monitor.command</code></pre>
 <p>Check the detected device before confirming with <kbd>y</kbd> and Enter. Leave power and USB connected through the reboot and resource transfer. Verify the version as above.</p>
 </details>
@@ -110,7 +114,7 @@ build/installer/bin/python -m pip install mido python-rtmidi</code></pre>
 </section>
 
 <div class="dark" id="guide"><section class="wrap block">
-<div class="col"><p class="tag">02 / Guide</p><h2>Start playing.</h2><p>The FM-1 sequences your instruments. The iPhone sequencer plays samples alongside them.</p>
+<div class="col"><p class="tag">02 / Quick start</p><h2>Start playing.</h2><p>These examples show the native iPhone controls. For the browser app, follow the <a href="app/guide.html">Web Studio user guide ↗</a>.</p>
 <img class="demo" src="site/Sequencer.png" alt="Sample sequencer in the companion app" loading="lazy"></div>
 <div>
 <details open id="beat" data-view="Sequencer"><summary>Make your first beat</summary>
@@ -142,14 +146,14 @@ build/installer/bin/python -m pip install mido python-rtmidi</code></pre>
 </section></div>
 
 <section class="wrap block" id="hilfe">
-<div><p class="tag">03 / Help</p><h2>Troubleshooting.</h2><a class="textlink" href="#guide">Back to the guide ↑</a></div>
+<div><p class="tag">03 / Help</p><h2>Troubleshooting.</h2><a class="textlink" href="#guide">Quick start ↑</a></div>
 <div>
 <details><summary>My hi-hat is silent when I press PLAY.</summary><p>Play the pad manually. Check the active pattern and Hat steps in Sequencer. Choose <b>Unmute all</b> in Mix. Check CLOCK → send, FM-1 Auto and Loop on. If you see <b>Next bar</b>, wait for the downbeat. If the app says <b>Tap One on the downbeat</b>, tap One on the next bar or press STOP and PLAY on the FM-1.</p></details>
-<details><summary>Audio still comes from my iPhone.</summary><p>Check USB3, USB RETURN and the iOS output route. Disconnect Bluetooth headphones, reconnect USB and reopen the app. Try a powered USB hub if a power warning appears.</p></details>
+<details><summary>Audio still comes from my iPhone.</summary><p>Check USB5, USB RETURN and the iOS output route. Disconnect Bluetooth headphones, reconnect USB and reopen the app. Try a powered USB hub if a power warning appears.</p></details>
 <details><summary>A pad triggers twice.</summary><p>Tap BPM. Set MIDI input to Off for clock only or select just the dedicated MIDI channel. Check the steps on that pad and turn off Layer app samples if needed.</p></details>
 <details><summary>The native app no longer opens.</summary><p>Reconnect the iPhone to Xcode. Use the same team and bundle identifier, then press ⌘ R. Keep the app installed to preserve local data.</p></details>
 <details><summary>The installer cannot find the FM-1.</summary><p>Before starting the update, use desktop Chrome or Edge, check the USB data cable and allow MIDI including SysEx in site settings. Close other MIDI tabs and apps. If an update is in progress, keep power and USB connected and follow the installer status.</p></details>
-<details id="rueckweg"><summary>How do I restore standard LOOM-8?</summary><p>Save your project and create a fresh backup. Keep your pre-USB3 backup too. Use the <a href="https://charlesvestal.github.io/fm1-loom/install/">original LOOM-8 installer</a> for your model. This removes the USB3 extensions.</p></details>
+<details id="rueckweg"><summary>How do I restore standard LOOM-8?</summary><p>Save your project and create a fresh backup. Keep your pre-USB5 backup too. Use the <a href="https://charlesvestal.github.io/fm1-loom/install/">original LOOM-8 installer</a> for your model. This removes the USB5 extensions.</p></details>
 </div>
 </section>
 </main>

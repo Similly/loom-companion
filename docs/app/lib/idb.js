@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // A small promise wrapper over IndexedDB: the takes (recordings) and the sample bank backups stay on this device.
 
-const DB = "loom-studio", VERSION = 1;
+const DB = "loom-studio", VERSION = 2;
 
 /**
  * Opens (and on first use creates) the database.
@@ -12,10 +12,12 @@ function open() {
     const req = indexedDB.open(DB, VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
+      for (const name of ["projects","versions","images"]) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name,{keyPath:"id",autoIncrement:true});
       if (!db.objectStoreNames.contains("takes")) db.createObjectStore("takes", { keyPath: "id", autoIncrement: true });
       if (!db.objectStoreNames.contains("backups")) db.createObjectStore("backups", { keyPath: "id", autoIncrement: true });
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {req.result.onversionchange=()=>req.result.close();resolve(req.result)};
+    req.onblocked=()=>reject(Error("Close older Studio tabs and reopen."));
     req.onerror = () => reject(req.error);
   });
 }
@@ -62,3 +64,5 @@ export const put = (store, rec) => run(store, "readwrite", (s) => s.put(rec));
  * @return {Promise<void>} Done.
  */
 export const del = (store, id) => run(store, "readwrite", (s) => s.delete(id));
+
+export const get = (store, id) => run(store,"readonly",s=>s.get(id));

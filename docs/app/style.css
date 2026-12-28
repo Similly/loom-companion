@@ -178,3 +178,52 @@ meter{width:100%;height:13px}
  .degrees .chord small{margin-bottom:3px}
  .melodic .hint{display:none}
 }
+/* Studio controls share the existing phone safe areas and theme. */
+#project{background:transparent;color:var(--g);min-height:25px;padding:2px 6px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 12px ui-monospace,monospace}
+body.full #project{display:none}
+.strip,.strips{display:flex;gap:6px;overflow-x:auto;padding-bottom:3px;scrollbar-width:thin}
+.strip button{flex:1 0 auto}
+.launcher button{border-left:4px solid var(--tone);min-height:62px;text-align:left}
+.launcher button.current{background:var(--tone);color:#171717}
+.launcher small,.macro small,.chords small{display:block;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#curve{background:var(--panel);display:block;width:100%;height:clamp(125px,25dvh,255px);border-radius:12px;touch-action:none}
+.piano .line{grid-template-columns:38px repeat(16,minmax(0,1fr));gap:2px;margin:2px 0}
+.piano button{min-height:28px;padding:0;border-radius:4px}
+.piano button:nth-of-type(4n+1){outline:1px solid var(--dim)}
+.channel{flex:1;min-width:36px;border-radius:12px;background:var(--panel);padding:6px 1px}
+.channel .field{flex-direction:column;gap:4px;font-size:12px}
+.channel .field>*{max-width:100%}
+.channel .field output{text-align:center;min-width:0}
+.channel input[type=range]{writing-mode:vertical-lr;direction:rtl;width:32px;height:clamp(115px,32dvh,340px)}
+.macro,.chords button{touch-action:none}
+@media(orientation:portrait){
+ #main:not(.melodic):has(.playBar) .pad{height:clamp(52px,calc((100dvh - 482px)/4),135px)}
+}
+@media(orientation:landscape) and (max-height:540px){#project{min-height:18px;font-size:11px}}
+#project.armed{color:var(--o)}
+@media(orientation:landscape) and (max-height:540px){
+ body:not(.full) #shell{grid-template-rows:auto minmax(0,1fr) auto}
+ #project{grid-column:1;grid-row:1;align-self:end;margin-left:min(32px,var(--cam-l));max-width:215px}
+ #shell>header{grid-column:1;grid-row:1;padding-bottom:18px}
+ #transport{grid-column:2;grid-row:1}
+}
+@media(orientation:portrait){
+ body:not(.full) .melodic .chord{min-height:clamp(54px,9dvh,100px)}
+ body:not(.full) .melodic .wheel{width:min(50vw,23dvh)}
+}
+body:not(.full) #project{display:flex;align-items:center;gap:12px;justify-content:space-between}
+#project span:last-child{flex:none}
+@media(orientation:landscape) and (max-height:540px){#project span:last-child{font-size:10px}}
+.deviceEdit .row{flex-wrap:wrap;gap:4px}
+.deviceEdit .row>*{flex:1 1 auto}
+.deviceEdit button,.deviceEdit select{padding:7px;font-size:13px}
+.deviceEdit .editBar{position:sticky;top:0;z-index:2;background:var(--bg);padding:4px 0}
+.deviceEdit [role=alert]{color:var(--o)}
+.deviceEdit .roll{display:grid;grid-template-columns:52px repeat(var(--steps),minmax(0,1fr));gap:2px;align-items:center}
+.roll span{font-size:11px;color:var(--dim)}
+.deviceEdit .roll button{border-radius:4px;padding:0;min-height:26px;font-size:10px;background:var(--panel)}
+.deviceEdit .roll .beat{background:var(--in)}
+.deviceEdit .roll .focus{background:var(--sel)}
+.deviceEdit .roll .hit{background:var(--g)}
+.deviceEdit .roll .on{background:var(--o)}
+.lanePlot{display:block;width:100%;height:180px;background:repeating-linear-gradient(90deg,var(--in) 0 1px,var(--panel) 1px 6.25%);fill:var(--g);touch-action:none;border-radius:12px}

@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MPL-2.0
+// Project data only. Transport, device authorization and live monitors are never serialized.
+export const count=16;
+export const sequence=()=>Array.from({length:count},()=>({}));
+export const programs=()=>Array.from({length:32},(_,i)=>({
+ name:'Scene '+(i+1),color:i%4,pattern:i%count,bars:4,restart:true,mix:null,fx:null
+}));
+export function extend(s){
+ s.lengths??=Array(count).fill(s.length);
+ s.scenes??=programs();
+ s.scene??=0;s.song??=[];s.chain??=[];s.swing??=0;
+ s.lanes??=[];s.chords??=[];s.presets??=[];s.macros??=[];s.mixer??={};
+ s.title??='Untitled';s.memo??='';s.followScene??=false;
+ for(const p of s.pads){
+  while(p.steps.length<count)p.steps.push({});
+  p.cycles??=Array(count).fill(0)
+ }
+ return s
+}
+export function validate(s){
+ const int=(v,n,min=0)=>Number.isInteger(v)&&v>=min&&v<=n;
+ const arr=(x,max,fn)=>Array.isArray(x)&&x.length<=max&&x.every(fn);
+ const cc=x=>int(x.track,11,1)&&int(x.cc,112);
+ const effect=x=>x==null||typeof x.name==='string'&&[x.x,x.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1);
+ const chord=x=>int(x.bars,64,1)&&int(x.root,127,1)&&typeof x.label==='string'&&x.notes.length&&arr(x.notes,8,n=>int(n,127,1));
+ if(!int(s.scene,31)||!int(s.swing,45)||typeof s.title!=='string'||typeof s.memo!=='string'||
+    !arr(s.lengths,count,n=>int(n,256,16)&&!(n%16))||s.lengths.length!==count||s.length!==s.lengths[s.pattern]||
+    !arr(s.scenes,32,c=>typeof c.name==='string'&&int(c.color,3)&&int(c.pattern,15)&&int(c.bars,64,1)&&effect(c.fx)&&
+      (!c.mix||arr(c.mix,64,a=>Array.isArray(a)&&typeof a[0]==='boolean'&&Number.isFinite(a[1])&&typeof a[2]==='boolean')&&c.mix.length===64))||s.scenes.length!==32||
+    !arr(s.song,256,x=>int(x.scene,31)&&int(x.bars,64,1))||!arr(s.chain,256,x=>int(x,15))||
+    !arr(s.lanes,64,x=>cc(x)&&[1,2,4,8,16].includes(x.bars)&&arr(x.values,256,v=>int(v,127))&&x.values.length===16*x.bars)||
+    !arr(s.chords,128,chord)||!arr(s.presets,64,x=>typeof x.name==='string'&&arr(x.chords,128,chord))||
+    !arr(s.macros,32,x=>typeof x.name==='string'&&int(x.fx,10)&&int(x.bars,16)&&['Hold','Toggle','Ramp'].includes(x.mode)&&int(x.scene,32)&&arr(x.moves,16,m=>cc(m)&&int(m.to,127)&&int(m.from,127)))||
+    !s.mixer||typeof s.mixer!=='object'||Object.entries(s.mixer).some(([k,v])=>!/^([1-9]|10|11)\.\d{1,3}$/.test(k)||+k.split('.')[1]>112||!int(v,127))||
+    s.pads.some(p=>!arr(p.cycles,count,n=>int(n,256))||p.cycles.length!==count))throw Error('Invalid arrangement');
+ return s
+}
+export function curve(type,n,a,b,grid=1){
+ return Array.from({length:n},(_,i)=>{
+  const t=Math.floor(i/grid)/Math.max(1,Math.floor((n-1)/grid));
+  const f=type==='Sine'?.5-.5*Math.cos(t*2*Math.PI):type==='Steps'?Math.floor(t*4)/4:
+    type==='Random'?Math.random():type==='Exponential'?t*t:t;
+  return Math.round(a+f*(b-a))
+ })
+}
+export function destinations(pads,bank,n){
+ const order=Array.from({length:64},(_,i)=>(bank*16+i)%64);
+ const empty=i=>!pads[i].take&&!pads[i].steps.some(row=>Object.keys(row).length);
+ for(let i=0;i<64;i+=16)if(order.slice(i,i+16).every(empty))return order.slice(i,i+n);
+ const free=order.filter(empty);
+ return free.length>=n?free.slice(0,n):[]
+}
+export function lead(chords){
+ let prev=[];
+ return chords.map(c=>{
+  const notes=c.notes.map((n,i)=>{
+   const ref=prev[i]??n;
+   return n+12*Math.round((ref-n)/12)
+  }).sort((a,b)=>a-b);
+  if(notes.every(n=>n>0&&n<128)&&new Set(notes).size===notes.length)prev=notes;else prev=c.notes;
+  return {...c,notes:prev}
+ })
+}
+export function midiChannel(tracks,id){
+ const ch=tracks[id-1]?.ch??id;
+ // The firmware routes track channels before FX / master, and fans out shared channels.
+ if(tracks.some(t=>t.id!==id&&t.ch===ch))return null;
+ return ch
+}

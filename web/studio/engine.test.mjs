@@ -38,3 +38,37 @@ test('record the selected USB input without monitoring it',()=>{
  assert.ok(render(128,[null,null,input]).every(x=>x===0));
  engine.msg({op:'finish'});assert.deepEqual(events.find(m=>m.x).x,input)
 });
+test('bar cues land before the downbeat, restart or preserve phase, and cancel',()=>{
+ const {engine:e,events}=setup();
+ e.s.lengths=[16,64];e.s.pads[0].steps[1]={0:{}};
+ const step=pos=>e.msg({op:'step',pos,bpm:120});
+ step(2);
+ e.msg({op:'cue',anticipated:true,pattern:1});e.msg({op:'cancelCue'});step(16);
+ assert.equal(e.s.pattern,0);
+ e.msg({op:'cue',pattern:1,restart:false});step(31);assert.equal(e.s.pattern,0);
+ step(32);assert.equal(events.at(-1).pos,32);assert.equal(e.s.length,64);
+ e.msg({op:'cue',pattern:1,scene:7,restart:true,mix:[[true,.3,false]],fx:{name:'Delay',x:.3,y:.1}});
+ step(48);assert.equal(events.at(-1).pos,0);assert.equal(events.at(-2).launch.scene,7);
+ assert.equal(e.voices.length,1);assert.equal(e.s.pads[0].level,.3);assert.equal(e.fx.name,'Delay')
+});
+test('song loops, announces the next scene and returns to slot one on stop',()=>{
+ const {engine:e,events}=setup();
+ e.msg({op:'plan',items:[{scene:1,pattern:0,bars:1},{scene:2,pattern:0,bars:2}]});
+ for(let pos=0;pos<=48;pos++)e.msg({op:'step',pos});
+ assert.deepEqual(events.filter(x=>x.launch).map(x=>[x.tick,x.launch.scene]),[[0,1],[16,2],[48,1]]);
+ assert.equal(events.find(x=>x.tick===8).nextScene,2);
+ e.msg({op:'stop'});e.msg({op:'step',pos:0});assert.equal(events.at(-2).launch.scene,1)
+});
+test('microtiming and ratchets use sample time, probability zero is silent',()=>{
+ const {engine:e,render}=setup();
+ e.s.pads[0].steps[0]={0:{chance:0},1:{micro:-20},2:{micro:20,repeat:2}};
+ e.msg({op:'play'});const x=render(3000);
+ assert.equal(x[799],0);assert.equal(x[800],.25);assert.equal(x[2199],0);
+ assert.equal(x[2200],.25);assert.equal(x[2600],.25)
+});
+test('independent three-step pad cycle survives pattern wrap, swing delays odd steps',()=>{
+ const {engine:e,render}=setup();
+ e.s.pads[0].cycles=[3];e.s.swing=30;e.s.pads[0].steps[0]={1:{}};
+ e.msg({op:'play'});const x=render(17000);
+ assert.equal(x[1000],0);assert.equal(x[1300],.25);assert.equal(x[16300],.25)
+});
