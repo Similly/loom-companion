@@ -259,6 +259,7 @@ body:not(.full) #project{display:flex;align-items:center;gap:12px;justify-conten
 .sampleDeck .pad:not(.loaded){flex-direction:row;align-items:center;justify-content:space-between;color:var(--dim)}
 #clip{display:grid;grid-template-rows:auto minmax(40px,1fr) auto;gap:6px;min-width:0}
 #clip canvas{height:100%;min-height:0;border-radius:6px}
+.light #clip canvas{--head:#171718}
 #clip .clipName{text-align:left;background:none;padding:0 3px;color:var(--o)}
 #clip .row:first-child button{min-height:30px}
 #clip .emptyWave{grid-row:1/-1;display:grid;align-content:center;text-align:center;gap:10px;color:var(--dim);font-size:13px;padding:0 12%}

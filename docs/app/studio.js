@@ -124,7 +124,7 @@ async function audio(){
    };
    node.fallback=true;tell('Compatibility audio · Stereo input only')
   }
-  node.connect(ctx.destination);sync();post('source',{source,channel})
+  node.connect(ctx.destination);sync();post('source',{source,channel});watchClip()
  })();
  await startup
 }
@@ -147,6 +147,11 @@ function hit(i,id,velocity=1,key=null){if(take(i)){
  post('hit',{i,id,velocity,key});flash(i)}}
 function up(id){post('up',{id})}
 const report=safe(async m=>{
+ if(m.playhead){
+  const {i,at}=m.playhead;
+  if(tab===1&&i===slot()&&clipWave?.canvas.isConnected)clipWave.setHead(at);
+  return
+ }
  if(m.launch){land(m.launch);return}
  if(m.loops){activeLoops=new Set(m.loops);return}
  if(m.error){recording=null;tell(m.error);render();return}
@@ -531,12 +536,18 @@ function sampleFocus(){
  <canvas aria-label="Drag to trim or double tap to expand"></canvas>
  <div class="row clipTools">${btn('hearClip','▶','mint','aria-label="Preview sample"')}${btn('trimClip','Trim')}${btn('edit','Chop')}${btn('smart:'+t.id,'Fit')}${btn('sound','FX')}${btn('clipMore','•••','','aria-label="Sample options"')}</div>`
 }
+let clipWave;
+function watchClip(){
+ post('watchPad',{i:tab===1&&!moving&&take(slot())?slot():null})
+}
 function mountClip(){
+ clipWave?.dispose();clipWave=null;watchClip();
  const canvas=$('#clip canvas'),t=take(slot());
  if(!canvas||!t)return;
  const [start,end]=bounds(t,pad().slice);
  let draft,last=0,origin;
  const view=new WaveView(canvas,(a,b)=>{draft={start:a,end:b}});
+ clipWave=view;
  view.set(t.samples,start,end);
  canvas.onpointerdown=e=>{origin=e.clientX;draft=null};
  canvas.onpointercancel=()=>view.set(t.samples,start,end);
@@ -709,19 +720,20 @@ function render(){
  $('nav').innerHTML=[0,1,2,4,3].map(i=>btn('tab:'+i,`<svg viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${tabs[i]}`,tab===i?'active':'')).join('');
  main.classList.toggle('melodic',tab===0&&layout()!=='Pads');
  transport();statusLine();main.innerHTML=[play,sampler,arrange,perform,mix][tab]();
- if(tab===1)mountClip();
+ mountClip();
  if(widePlay()&&$('.readout'))main.append($('.readout'));
  recordStatus()
 }
 function go(k){release(true);if(k===2&&tab!==2)arrPage="Steps";tab=k;full=false;showStudio=false;moving=false;from=null;bar=Math.min(bar,s.length/16-1);main.scrollTop=0;render()}
 function select(i){
+ const changed=slot()!==i;
  s.sel=i%16;
  $$('.pad').forEach(el=>el.classList.toggle('selected',+el.dataset.pad===i));
  if(tab===1&&$('#clip')){
   stopPreview();
-  $('#clip').innerHTML=sampleFocus();recordStatus();
-  const canvas=$('#clip canvas');
-  if(canvas)requestAnimationFrame(()=>{if(canvas.isConnected)mountClip()})
+  if(changed){
+   $('#clip').innerHTML=sampleFocus();recordStatus();mountClip()
+  }
  }
  if($('#choice'))$('#choice').innerHTML=label(i)+' · '+padName(i)+' ⌄';
  save(false)

@@ -23,7 +23,12 @@ export class WaveView {
     canvas.addEventListener("pointermove", (ev) => this.move(ev));
     canvas.addEventListener("pointerup", () => { this.drag = null; });
     canvas.addEventListener("pointercancel", () => { this.drag = null; });
-    new ResizeObserver(() => this.draw()).observe(canvas);
+    this.resize = new ResizeObserver(() => this.draw());
+    this.resize.observe(canvas);
+  }
+
+  dispose() {
+    this.resize.disconnect();
   }
 
   /**

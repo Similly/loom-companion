@@ -31,6 +31,19 @@ test('external steps do not free-run and gate leaves manual hits audible',()=>{
  engine.msg({op:'gate',value:0});engine.msg({op:'step',pos:4});assert.equal(render(32)[0],0);
  engine.msg({op:'hit',i:0});assert.equal(render(32)[0],.25)
 });
+test('watched pad reports the rendered slice position and clears when playback ends',()=>{
+ const {engine,events,render}=setup();
+ Object.assign(engine.s.pads[0],{a:100,n:200,pitch:12,reverse:true});
+ engine.msg({op:'watchPad',i:0});
+ engine.msg({op:'hit',i:0});
+ render(32);
+ assert.deepEqual(events.find(m=>m.playhead)?.playhead,{i:0,at:235});
+ render(128);
+ assert.deepEqual(events.filter(m=>m.playhead).at(-1).playhead,{i:0,at:-1});
+ engine.msg({op:'watchPad',i:null});
+ engine.msg({op:'hit',i:0});render(128);
+ assert.equal(events.filter(m=>m.playhead).length,2)
+});
 test('record the selected USB input without monitoring it',()=>{
  const {engine,events,render}=setup();
  engine.msg({op:'source',source:'Input',channel:3});engine.msg({op:'record'});

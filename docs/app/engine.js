@@ -19,6 +19,11 @@ export class Engine {
    case 'sample':this.samples.set(m.id,m.x);break;
    case 'drop':this.samples.delete(m.id);break;
    case 'hit':this.hit(m);break;
+   case 'watchPad':
+    if(this.watchedPad!==m.i){
+     this.watchedPad=m.i;this.playheadVoice=null;this.nextPlayhead=0
+    }
+    break;
    case 'up':for(const v of this.voices)if(v.id===m.id&&(v.gate||v.key!=null))v.release=0;break;
    case 'harmony':if(this.s)this.s.shift=m.shift;break;
    case 'cancelCue':if(this.cue?.anticipated||this.cue?.followed)this.cue=null;break;
@@ -191,6 +196,21 @@ export class Engine {
   }
   return v*(1-y)+z*y;
  }
+ reportPlayhead(){
+  const i=this.watchedPad;
+  if(i==null)return;
+  const voice=this.voices.findLast(v=>v.i===i);
+  if(!voice&&!this.playheadVoice)return;
+  if(voice===this.playheadVoice&&this.frame<this.nextPlayhead)return;
+  this.playheadVoice=voice;
+  this.nextPlayhead=this.frame+this.rate/60;
+  let at=-1;
+  if(voice){
+   const offset=Math.min(voice.n-1,voice.t);
+   at=voice.a+(this.s.pads[i].reverse?voice.n-1-offset:offset)
+  }
+  this.send({playhead:{i,at}})
+ }
  process(inputs,out){
   if(!this.s)return;
   const size=out[0].length;
@@ -214,6 +234,7 @@ export class Engine {
    if(this.rec.bars){this.rec=null;this.send({error:'Freeze exceeds 120 seconds. Choose fewer bars.'})}
    else{this.capture(this.rec.at,this.rec,this.rec.at+this.rate*120);this.rec=null}
   }
+  this.reportPlayhead();
   if(this.frame>=this.nextMeter){
    this.send({peak:this.peak,time:this.rec?.at!=null?(this.frame-this.rec.at)/this.rate:null});
    this.peak=0;this.nextMeter=this.frame+this.rate/15;
