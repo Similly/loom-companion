@@ -1,0 +1,17 @@
+name: Build verified Travel release
+on:
+  push:
+    branches: [build/travel-c5cdf734]
+permissions:
+  contents: write
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          python3 scripts/build_travel.py
+          test "$(git hash-object docs/app/travel.html)" = c5cdf734bb4e4c5078b62b04dc43043e3c6d441f
+          git add docs/app/travel.html
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Build verified Travel edition'
+          git push origin HEAD:refs/heads/build/travel-c5cdf734

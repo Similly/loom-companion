@@ -27,9 +27,9 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
   if(follow){
    if(kind===2)scene=directory[2];
    if(kind===0||kind===3){
-    const current=directory[3+t];
+    const current=directory[3+t],previous=pt;
     pt=current<8?current:0;
-    if(kind===3&&pt)directory=await link.request(device.address(5,t,0,pt))
+    if(kind===3&&pt!==previous)directory=await link.request(device.address(5,t,0,pt))
    }
   }
   if(kind>=3){
@@ -203,7 +203,7 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
    case 'mute':b[13+(i>>3)]^=1<<(i%8);b[15]=1;break;
    case 'loop':b[3]^=1;break;
    case 'part':case 'bars':b[i]=v;break;
-   case 'rise':b[i]=v;break;
+   case 'rise':b[i]=(b[i]&12)|v;break;
    case 'tail':b[i]=b[i]%4+4*v;break;
    case 'add':b.set([directory[2],4,0],4+3*b[2]++);break;
    case 'up':if(i>4){const part=b.slice(i,i+3);b.copyWithin(i,i-3,i);b.set(part,i-3)}break;

@@ -72,3 +72,54 @@ test('independent three-step pad cycle survives pattern wrap, swing delays odd s
  e.msg({op:'play'});const x=render(17000);
  assert.equal(x[1000],0);assert.equal(x[1300],.25);assert.equal(x[16300],.25)
 });
+test('MIDI Continue preserves local phase and remaining bars, Start rewinds the plan',()=>{
+ const {engine:e,events}=setup();
+ e.s.lengths=[16,64];e.s.pads[0].steps[1]={};
+ const step=pos=>e.msg({op:'step',pos});
+ e.msg({op:'plan',items:[{scene:0,pattern:0,bars:1},{scene:1,pattern:1,bars:3}]});
+ for(let i=0;i<21;i++)step(i);
+ e.msg({op:'stop',pause:true});step(21);
+ assert.equal(events.at(-1).pos,5);
+ step(32);assert.equal(e.s.pattern,1);
+ step(64);assert.equal(e.s.pattern,0);
+ e.msg({op:'stop'});step(0);
+ assert.equal(events.at(-2).launch.scene,0)
+});
+test('cancel followed scenes independently of locally queued cues, stop never launches one',()=>{
+ const {engine:e,events}=setup();
+ e.msg({op:'step',pos:3});
+ e.msg({op:'cue',followed:true,pattern:1});e.msg({op:'cancelCue'});
+ assert.equal(e.cue,null);
+ e.msg({op:'cue',pattern:1});e.msg({op:'cancelCue'});
+ assert.equal(e.cue.pattern,1);
+ e.msg({op:'stop'});
+ assert.equal(events.filter(x=>x.launch).length,0);
+ assert.equal(e.s.pattern,0)
+});
+test('new project isolates Skip Back, delay and filter memory',()=>{
+ const {engine:e,render,events}=setup();
+ e.msg({op:'play'});render(8000);e.msg({op:'stop'});e.msg({op:'panic'});
+ e.msg({op:'project'});e.msg({op:'skip',seconds:1});
+ assert.match(events.at(-1).error,/enough/);
+ e.msg({op:'fx',name:'Delay',x:1,y:1});
+ assert.ok(render(8000).every(v=>v===0));
+ e.msg({op:'skip',seconds:1});
+ assert.ok(events.at(-1).x.every(v=>v===0))
+});
+test('stalled external clock cannot return overwritten ring audio',()=>{
+ const {engine:e,events}=setup();
+ e.frame=e.ring.length+1;e.bars=[0,16000];
+ e.msg({op:'skip',bars:1});
+ assert.match(events.at(-1).error,/enough/)
+});
+test('recording ends at 120 seconds even across a block boundary, Freeze never returns a partial loop',()=>{
+ const {engine:e,events,render}=setup();
+ e.msg({op:'record'});e.frame=119*e.rate;render(128);
+ assert.ok(e.rec);
+ e.frame=120*e.rate-30;render(128);
+ assert.equal(events.find(m=>m.x).x.length,120*e.rate);
+ e.msg({op:'record',bars:8,left:8});e.msg({op:'step',pos:0});
+ e.frame+=120*e.rate;render(128);
+ assert.equal(events.filter(m=>m.x).length,1);
+ assert.ok(events.some(m=>m.error?.includes('Freeze')))
+});

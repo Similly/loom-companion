@@ -35,7 +35,7 @@ let ctx,node,startup,preview,stream,mic,source='App mix',channel=0,device='',rec
 let access,hw=new Bank(),tracks=[],active=1,cond=null,bpm=0,waiting=false,clock=0,lastClock=0,lastPulse=0,beatAt=0,externalRun=false;
 let hideTimer,held=new Map(),notes=new Map(),inputs=new Map(),condKeys=[],hold=false,chord=null,keys=new Map(),slicePage=0;
 const slot=()=>s.bank*16+s.sel, pad=()=>s.pads[slot()],take=i=>takes.find(t=>t.id===s.pads[i]?.take);
-const free=()=>Array.from({length:64},(_,i)=>(i+16*s.bank)%64).find(i=>!s.pads[i].take);
+const free=()=>Array.from({length:64},(_,i)=>(i+16*s.bank)%64).find(i=>model.emptyPad(s.pads[i]));
 function tell(text){
  (sheet.open?sheet:document.body).append(notice);notice.textContent=text;
  clearTimeout(hideTimer);hideTimer=setTimeout(()=>notice.textContent='',3600)
@@ -145,12 +145,15 @@ const report=safe(async m=>{
  if(m.loops){activeLoops=new Set(m.loops);return}
  if(m.error){recording=null;tell(m.error);render();return}
  if(m.x){
-  recording=null;
-  if(!m.x.some(v=>Math.abs(v)>.00001)){tell('No signal. Check your source.');render();return}
-  const t=await create(m.x,ctx.sampleRate,m.name+' '+label(m.slot),{bars:m.bars,loop:!!m.bars});
-  if(!s.pads[m.slot].take){assign(t,m.slot,null,!!m.bars);tell(label(m.slot)+(m.bars?' · Loop starts next bar':' · Saved'))}
-  else tell('Pad already used · Saved to Takes');
-  change();return
+  // Keep the capture locked through the IndexedDB commit, including Skip Back.
+  recording={slot:m.slot,name:m.name,bars:m.bars,saving:true};
+  try{
+   if(!m.x.some(v=>Math.abs(v)>.00001)){tell('No signal. Check your source.');render();return}
+   const t=await create(m.x,ctx.sampleRate,m.name+' '+label(m.slot),{bars:m.bars,loop:!!m.bars});
+   if(model.emptyPad(s.pads[m.slot])){assign(t,m.slot,null,!!m.bars);tell(label(m.slot)+(m.bars?' · Loop starts next bar':' · Saved'))}
+   else tell('Pad already used · Saved to Takes');
+   change();return
+  }finally{recording=null;recordStatus()}
  }
  if(m.peak!=null){
   for(const el of $$('meter'))el.value=m.peak;
@@ -199,26 +202,28 @@ function capture(kind,bars=0,target=free()){
  if(target==null){tell('No free pad');return}
  if(bars&&!running){tell('Start playback and wait for the downbeat.');return}
  const m={slot:target,bars,left:bars,name:kind};
- if(kind==='Skip Back'){post('skip',{...m,seconds:bars?0:seconds});return}
+ if(kind==='Skip Back'){recording={...m,saving:true};post('skip',{...m,seconds:bars?0:seconds});return}
  recording=m;post('record',m);recordStatus()
 }
 function finish(){
- if(!recording)return;
- post(recording.bars?'cancel':'finish');recording=null;recordStatus()
+ if(!recording||recording.saving)return;
+ if(recording.bars){recording=null;post('cancel')}
+ else{recording.saving=true;post('finish')}
+ recordStatus()
 }
 function recordStatus(){
  for(const el of $$('[data-do="record"],[data-do="resample"]')){
-  el.classList.toggle('on',!!recording);el.textContent=recording?(recording.bars?'Cancel':'■ Stop'):el.dataset.do==='record'?'● REC':'Resample'
+  el.classList.toggle('on',!!recording);el.textContent=recording?(recording.saving?'Saving…':recording.bars?'Cancel':'■ Stop'):el.dataset.do==='record'?'● REC':'Resample'
  }
  if($('#recTime'))$('#recTime').textContent=recording?recording.name+' · '+label(recording.slot):''
 }
 function ext(){return !!hw.link&&s.follow}
-function halt(){
+function halt(pause=false){
  stopProgression();stopMacros();anticipated=-1;post('cancelCue');queued=null;
  if(live){live=false;save();for(const el of $$('[data-do="live"]')){el.textContent='● Pad REC';el.classList.remove('on')}}
  if(pendingPreview)stopPreview();
- if(recording?.bars){recording=null;recordStatus()}
- post('stop');running=false;externalRun=false;waiting=false;lastPulse=0;clock=0;beatAt=0;transport()
+ if(recording?.bars&&!recording.saving){recording=null;recordStatus()}
+ post('stop',{pause});running=false;externalRun=false;waiting=false;lastPulse=0;if(!pause)clock=0;beatAt=0;transport()
 }
 function transport(){
  const fm=ext();
@@ -283,13 +288,15 @@ function release(keepProgression=false){
  post('fx',fxLatch||{})
 }
 function disconnect(){
- usbEdit.cancel();
+ usbEdit.cancel();clearInterval(readTimer);post('cancelCue');anticipated=-1;
  armed=false;mixValues={};linkedScene=-1;stopMacros();
  release();s.target=0;s.layer=false;s.layout="Auto";if(ext())halt();hw.link?.close();hw.link=null;hw.readOk=false;
  if(access)access.onstatechange=null;
+ if(!busy&&modal==='hardware')close();
  tracks=[];cond=null;active=1;bpm=0;lastClock=0;sync();render()
 }
 async function connect(){
+ if(connecting)return;
  if(!navigator.requestMIDIAccess)throw Error('Web MIDI unavailable. On iPhone open this URL in MIDIWeb Browser. Local sampling still works.');
  if(hw.link){hardware();return}
  connecting=true;updateLink();
@@ -342,10 +349,10 @@ function receive(d,time){
  if(status>=248||status===242){
   if(!ext()||busy)return;
   if(status===250||status===251){
-   if(status===250){quietProgression();progStart=0;clock=0;post('stop')}
+   if(status===250){quietProgression();progStart=0;clock=0;anticipated=-1;queued=null;post('stop')}
    running=externalRun=true;waiting=false;beatAt=0;lastPulse=performance.now();transport()
   }else if(status===252){
-   const remembered=clock;halt();clock=remembered
+   halt(true)
   }else if(status===242)clock=((v<<7)+n)*6;
   else if(status===248){
    lastPulse=performance.now();
@@ -361,9 +368,15 @@ function receive(d,time){
   return
  }
  const kind=status&240,ch=1+(status&15),on=kind===144&&v>0;
- if(kind===176){const id=tracks.find(t=>t.ch===ch)?.id??ch;if(id<=11)feedbackCC(id,n,v);return}
+ if(kind===176){
+  const mapped=tracks.filter(t=>t.ch===ch);
+  if(mapped.length>1)return;
+  const id=mapped[0]?.id??(!tracks.length||ch>=9?ch:null);
+  if(id&&id<=11)feedbackCC(id,n,v);
+  return
+ }
  if(kind===192&&ch===11&&n<32){receiveScene(n);return}
- if(kind!==128&&kind!==144)return;
+ if(busy||kind!==128&&kind!==144)return;
  const key=ch*128+n;
  if(!on){if(inputs.has(key)){up(inputs.get(key));inputs.delete(key)}return}
  if(s.target&&!s.layer&&!(s.channel===17||s.channel===ch)){
@@ -591,9 +604,9 @@ function stepCell(i,k,large){
  const lock=s.pads[i].steps[s.pattern][k];
  return `<button class="step ${lock?'on':''} ${lock&&Object.keys(lock).length?'lock':''}" data-slot="${i}" data-step="${k}" aria-label="${label(i)} step ${k+1}" aria-pressed="${!!lock}">${large?k+1:''}</button>`
 }
-let lockStep;
+let lockStep,lockRow,lockSlot;
 function editLock(k){
- lockStep=k;const lock=pad().steps[s.pattern][k]??={};
+ lockStep=k;lockSlot=slot();lockRow=pad().steps[s.pattern];const lock=lockRow[k]??={};
  open('Step '+(k+1),`${range('lock.pitch','Pitch',lock.pitch??0,-24,24)}${range('lock.velocity','Velocity',lock.velocity??127,1,127)}${range('lock.cutoff','Cutoff',lock.cutoff??pad().cutoff,0,1,.01)}
  ${range('lock.chance','Probability %',lock.chance??100,0,100)}${range('lock.micro','Timing %',lock.micro??0,-45,45)}${range('lock.repeat','Ratchets',lock.repeat??1,1,8)}
  ${btn('testStep','Preview')} ${btn('clearLock','Clear step settings')}`,'lock');change()
@@ -655,7 +668,21 @@ function select(i){
 
 // Library and non-destructive editor
 let wave,edit,sensitivity=.45,zoom=1,gridBpm=120,editPage=0,tapStart=-1;
-function samples(){soundsUI.open()}
+async function loadCatalog(){
+ if(window.travelSounds)return window.travelCatalog;
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
+ try{
+  const r=await fetch('./samples/index.json',{signal:controller.signal});
+  if(!r.ok)throw Error('Sample catalog unavailable');
+  const items=await r.json();
+  if(!Array.isArray(items)||!items.length)throw Error('Invalid sample catalog');
+  return items
+ }finally{clearTimeout(timeout)}
+}
+async function samples(){
+ if(!catalog.length)catalog=await loadCatalog();
+ soundsUI.open()
+}
 function assignMenu(){
  open('Assign '+label(slot()),`<div class="row">${btn('samples','Samples','primary')}${btn('import','Import')}${btn('clearPad','Clear pad')}</div>
  ${takes.map(t=>`<div class="row item">${btn('listen:'+t.id,'▶','orange')}${btn('load:'+t.id,esc(t.name),'ell grow')}${t.cuts.length>1?btn('sliceMenu:'+t.id,t.cuts.length+' slices'):''}</div>`).join('')}`,'assign')
@@ -713,6 +740,8 @@ function setCuts(points){
 }
 async function saveEdit(){
  if(!edit.name.trim())throw Error('Enter a take name.');
+ const removed=s.pads.flatMap((p,i)=>p.take===edit.id&&p.slice!=null&&p.slice>=edit.cuts.length?[label(i)]:[]);
+ if(removed.length&&!confirm('These slices no longer exist. Clear '+removed.join(', ')+' and their steps?'))throw Error('Edit canceled. Keep the slices or save a separate copy.');
  takes[takes.findIndex(t=>t.id===edit.id)]={...edit,cuts:[...edit.cuts]};
  s.pads.forEach((p,i)=>{if(p.take===edit.id){post('kill',{i});if(p.slice!=null&&p.slice>=edit.cuts.length)setSlot(i,fresh())}});
  change()
@@ -774,7 +803,7 @@ async function hardware(){
  const plan=hw.plan(quality||null);
  open('FM-1 & sample bank',`<div class="row"><b>${esc(hw.link?hw.firmware||'LOOM-8':'USB MIDI')}</b>${btn(hw.link?'disconnect':'connect',hw.link?'Disconnect':'Connect FM-1')}</div>
  <p>Standard FM-1 only. Save your project and stop the transport before working with flash.</p>
- <div class="row">${btn('readBank',hw.readOk?'Read again':'Read sample bank','primary')}${btn('bankBackup','Back up','',!hw.devImg?'disabled':'')}</div>
+ <div class="row">${btn('readBank',hw.readOk?'Read again':'Read sample bank','primary')}${btn('bankBackup','Back up','',!hw.readOk||!hw.devImg?'disabled':'')}</div>
  ${hw.readOk?`<div class="panel stack">${field('New sample quality',choose('quality',[[0,'Auto'],...L.RATES.map(n=>[n,n+' Hz'])],quality))}
  <p>${hw.count}/32 slots · ${hw.fset.length} factory sounds · ${plan.err?esc(plan.err):(plan.used/1024).toFixed(1)+' KiB used · '+((L.BANK_MAX_DATA-plan.used)/1024).toFixed(1)+' KiB free · '+(plan.chose||quality||'Auto')+' Hz'}</p>
  ${hw.items.map((it,i)=>`<div class="row"><button class="grow ell" data-do="bankTake:${i}">${i+1} · ${esc(it.name)}${it.isNew&&it.x?'<small>'+((it.x.length*4)/1024).toFixed(0)+' KiB PCM → ≈ '+(L.sampleBytes(L.lengthAt(it.x.length,it.sr,plan.chose||quality||11025),it.cuts?.length||0)/1024).toFixed(1)+' KiB · '+(it.cuts?.length||0)+' cuts</small>':''}</button>${btn('raise:'+i,'↑')}${btn('lower:'+i,'↓')}${btn('remove:'+i,'×')}</div>`).join('')}
@@ -797,26 +826,33 @@ function validBank(bytes){
  if(!img||img.length<L.BANK_HDR||img.length>2e6)throw Error('No valid sample bank');
  const h=L.parseHeader(img);
  if(!h?.count||h.dataLen>img.length-L.BANK_HDR||L.crc32(img.subarray(L.BANK_HDR,L.BANK_HDR+h.dataLen))!==h.crc)throw Error('Invalid sample bank checksum');
+ L.keptOf(img);
  return img
 }
 async function writeBank(img){
  if(!hw.readOk)throw Error('Read the bank first.');
  if(!confirm((img?'Replace':'Erase')+' the entire FM-1 bank? A backup will be saved here first. Leave USB connected until verification finishes.'))return;
  await transfer(async()=>{
-  const latest=await L.readBank(hw.link,bankProgress);
+  const link=hw.link,latest=await L.readBank(link,bankProgress);
   if(!sameBytes(latest,hw.devImg))throw Error('The bank has changed. Read it again.');
   await backup(latest);hw.readOk=false;
-  await L.sendBank(hw.link,img,bankProgress);
+  if(hw.link!==link)throw Error('FM-1 disconnected');
+  await L.sendBank(link,img,bankProgress);
+  if(hw.link!==link)throw Error('FM-1 disconnected');
   await hw.read(bankProgress);
   // Device returns a shortened header padded with zeroes. Rebuild both canonical images.
   const canonical=x=>x?L.build(L.keptOf(x)).img:null;
+  hw.readOk=false;
   if(!sameBytes(canonical(hw.devImg),canonical(img)))throw Error('Readback mismatch. Check backups before continuing.');
-  tell('FM-1 bank verified')
+  hw.readOk=true;tell('FM-1 bank verified')
  })
 }
 async function addToBank(t){
 
- if(!hw.readOk){if(!hw.link){await hardware();tell('Connect and read the bank first.');return}await transfer(()=>hw.read(bankProgress))}
+ if(!hw.readOk){
+  if(!hw.link||hw.dirty){await hardware();tell('Connect and read the bank first.');return}
+  await transfer(()=>hw.read(bankProgress))
+ }
  if(hw.items.some(it=>it.isNew&&it.takeId===t.id)&&!confirm('A take with this ID is already staged. Add another copy?'))return;
  if((t.end-t.start)/t.sr<=36){
   hw.add(t);const plan=hw.plan(quality||null);
@@ -919,8 +955,9 @@ async function restoreSession(f){
  for(const t of data.takes){
   if(!int(t.sr,384000)||t.sr<200||t.bpm!=null&&(!Number.isFinite(t.bpm)||t.bpm<0||t.bpm>999)||!int(t.start,t.count)||!int(t.end,t.count)||typeof t.name!=='string'||
      !int(t.root,127)||!int(t.bars??0,128)||!Number.isSafeInteger(t.count)||t.count<=0||t.count>t.sr*120||t.end>t.count||t.start<0||t.start>=t.end||!Number.isInteger(t.id)||!Array.isArray(t.cuts)||t.cuts.length>32||
-     t.cuts.some(v=>!int(v,t.count))||start+4*t.count>raw.byteLength)throw Error('Invalid take');
-  t.samples=new Float32Array(raw.slice(start,start+4*t.count));start+=4*t.count
+     t.cuts.some((v,i)=>!int(v,t.end-1)||v<t.start||i>0&&v<=t.cuts[i-1])||start+4*t.count>raw.byteLength)throw Error('Invalid take');
+  t.samples=new Float32Array(raw.slice(start,start+4*t.count));start+=4*t.count;
+  if(!t.samples.every(Number.isFinite))throw Error('Invalid recording')
  }
  const imageLength=data.version===2?data.imageLength:0;
  if(!int(imageLength,4e6)||start+imageLength!==raw.byteLength||state.pads.some(p=>!shape(p,fresh())||!Array.isArray(p.steps)||![4,16].includes(p.steps.length)||
@@ -930,13 +967,13 @@ async function restoreSession(f){
  model.validate(model.extend(state));
  const attached=imageLength?new Uint8Array(raw.slice(start)):null;
  if(attached)checkDevice(attached);
- if(new Set(data.takes.map(t=>t.id)).size!==data.takes.length||state.pads.some(p=>p.take!=null&&!data.takes.some(t=>t.id===p.take)))throw Error('Missing or duplicated recording');
+ if(new Set(data.takes.map(t=>t.id)).size!==data.takes.length||state.pads.some(p=>p.take!=null&&!data.takes.some(t=>t.id===p.take&&(p.slice==null||p.slice<t.cuts.length))))throw Error('Missing or duplicated recording');
  if(recording||running)throw Error('Stop before importing.');
  if(!confirm('Import as a separate project? Your current project stays saved.'))return;
  await flush();const imported=[];
  const map=new Map();
- for(const t of data.takes){const old=t.id;delete t.id;t.id=await db.put('takes',t);imported.unshift(t);map.set(old,t.id)}
- for(const p of data.s.pads)if(p.take)p.take=map.get(p.take)||null;
+ for(const t of data.takes){const old=t.id;delete t.id;t.id=await db.put('takes',t);imported.push(t);map.set(old,t.id)}
+ for(const p of data.s.pads)if(p.take!=null)p.take=map.get(p.take)||null;
  delete state.image;if(attached)state.image=await db.put('images',{bytes:attached,at:Date.now()});state.preview=map.get(state.preview)||null;
  await switchProject({state,clips:metadata(imported)},imported);go(1)
 }
@@ -1000,9 +1037,9 @@ function pointer(e){
  const ready=audio();
  const when=fn=>{if(node&&ctx.state==='running')fn();else ready.then(safe(()=>{if(held.get(id)===h)fn()})).catch(e=>tell(e.message))};
  if(d.step!=null){
-  const k=+d.step,i=+d.slot;
-  const timer=setTimeout(()=>{if(held.get(id)===h){h.long=true;s.sel=i%16;editLock(k)}},440);
-  h.end=cancel=>{clearTimeout(timer);if(h.long||cancel)return;s.sel=i%16;const steps=pad().steps[s.pattern];if(steps[k])delete steps[k];else{steps[k]={};hit(i,'step')};change()};return
+  const k=+d.step,i=+d.slot,pattern=s.pattern;
+  const timer=setTimeout(()=>{if(held.get(id)===h&&s.pattern===pattern){h.long=true;s.sel=i%16;editLock(k)}},440);
+  h.end=cancel=>{clearTimeout(timer);if(h.long||cancel||s.pattern!==pattern)return;s.sel=i%16;const steps=pad().steps[s.pattern];if(steps[k])delete steps[k];else{steps[k]={};hit(i,'step')};change()};return
  }
  if(d.pad!=null){
   const i=+d.pad,remote=tab===0&&!!s.target;
@@ -1057,7 +1094,7 @@ for(const type of ['pointerup','pointercancel'])document.addEventListener(type,e
 document.addEventListener('contextmenu',e=>{if(e.target.closest('button,canvas'))e.preventDefault()});
 window.addEventListener('blur',()=>{stopMacros();release()});
 window.addEventListener('pagehide',()=>{release();save()});
-window.addEventListener('beforeunload',e=>{if(busy||recording||deviceEditor?.dirty()){e.preventDefault();e.returnValue=''}});
+window.addEventListener('beforeunload',e=>{if(busy||recording||hw.dirty||deviceEditor?.dirty()){e.preventDefault();e.returnValue=''}});
 function setValue(el,draw){
  const [k,part]=el.dataset.set.split('.'), val=el.type==='checkbox'?el.checked:el.value;
  const num=+val;
@@ -1089,10 +1126,10 @@ function setValue(el,draw){
   if(part==='mode'&&val!=='Loop')p.auto=false;
   if(['mode','auto'].includes(part))sound()
  }else if(k==='level')s.pads[+part].level=num;
- else if(k==='lock')pad().steps[s.pattern][lockStep][part]=num;
+ else if(k==='lock')lockRow[lockStep][part]=num;
  else{
   if(['sel','key','layout','scale','locked','layer','channel','inputBase','follow','length'].includes(k))release();
-  if(k==='follow'){halt();s.follow=!!num}
+  if(k==='follow'){halt();bpm=0;s.follow=!!num}
   else s[k]=typeof s[k]==='number'?num:val;
   if(k==='length'){s.lengths[s.pattern]=num;bar=0}
   if(k==='bass')options()
@@ -1115,7 +1152,7 @@ document.addEventListener('click',safe(async e=>{
   case 'timing':timing();break;
   case 'play':
    if(ext()){
-    if(waiting){waiting=false;clock=0;beatAt=0;running=externalRun=true;transport()}
+    if(waiting){post('stop');waiting=false;clock=0;beatAt=0;running=externalRun=true;transport()}
     else tell('Press PLAY or STOP on the FM-1')
    }else if(running)halt();else{running=true;post('play');transport()}
    break;
@@ -1148,8 +1185,8 @@ document.addEventListener('click',safe(async e=>{
    for(let j=bar*16;j<bar*16+16;j++){if(i&&j%i===0)pad().steps[s.pattern][j]={};else if(!i)delete pad().steps[s.pattern][j]}
    close();change();break;
   case 'undo':case 'redo':await travelHistory(a);break;
-  case 'testStep':post('hit',{i:slot(),lock:pad().steps[s.pattern][lockStep]});break;
-  case 'clearLock':pad().steps[s.pattern][lockStep]={};close();change();break;
+  case 'testStep':post('hit',{i:lockSlot,lock:lockRow[lockStep]});break;
+  case 'clearLock':lockRow[lockStep]={};close();change();break;
   case 'mixPad':select(i);sound();break;
   case 'mute':s.pads[i].mute=!s.pads[i].mute;change();break;
   case 'solo':solos=solos.includes(i)?solos.filter(v=>v!==i):[...solos,i];change();break;
@@ -1162,7 +1199,7 @@ document.addEventListener('click',safe(async e=>{
   case 'freeze':recording?.bars?finish():capture('Freeze',s.bars);break;
   case 'skip':capture('Skip Back',s.bars);break;
   case 'seconds':close();capture('Skip Back');break;
-  case 'samples':samples();break;
+  case 'samples':await samples();break;
   case 'zip':pick('.zip',false,soundsUI.importZip);break;
   case 'packMark':markedTakes.has(i)?markedTakes.delete(i):markedTakes.add(i);showMine();break;
   case 'packAll':for(const item of mineResults())markedTakes.add(item.id);showMine();break;
@@ -1194,7 +1231,7 @@ document.addEventListener('click',safe(async e=>{
   case 'wav':download(t.name+'.wav',dsp.wavFile(t.samples.subarray(t.start,t.end),t.sr),'audio/wav');break;
   case 'delete':if(confirm('Remove this take from this project and clear its pads?')){if(s.preview===i)s.preview=0;takes=takes.filter(x=>x!==t);s.pads.forEach((p,k)=>{if(p.take===i)setSlot(k,fresh())});change();takeList()}break;
   case 'sliceMenu':open(t.name,list(t.cuts.length,k=>btn('load:'+i+':'+k,'SL '+(k+1))));break;
-  case 'load':if(!take(slot())||confirm('Replace sound on '+label(slot())+'?')){const old=pad().steps;assign(t,slot(),c==null?null:+c);pad().steps=old;close();change()}break;
+  case 'load':if(!take(slot())||confirm('Replace sound on '+label(slot())+'?')){const {steps,cycles}=pad();assign(t,slot(),c==null?null:+c);Object.assign(pad(),{steps,cycles});close();change()}break;
   case 'stopPreview':stopWave();break;
   case 'import':pick('audio/*,.wav,.aif,.aiff,.m4a,.mp3',true,importAudio);break;
   case 'starter':await starter();takeList();break;
@@ -1220,18 +1257,16 @@ async function init(){
  const pref=localStorage.getItem('loom-camera');
  if(cameraModes.some(([key])=>key===pref))cameraMode=pref;
  cameraEdges();
- if(window.travelSounds)catalog=window.travelCatalog;
- else{
-  const r=await fetch('./samples/index.json');if(!r.ok)throw Error('Sample catalog unavailable');
-  catalog=await r.json()
- }
+ const catalogReady=loadCatalog().catch(()=>[]);
  const stored=localStorage.getItem('loom-v1');
  const current=await db.get('projects',Number(localStorage.getItem('loom-current'))||0);
  if(current){s=model.extend(current.state);takes=await hydrate(current.clips);projectId=current.id}
  else{takes=(await db.all('takes')).reverse();if(stored)s=model.extend({...defaults(),...JSON.parse(stored)});projectId=await db.put('projects',snapshot());localStorage.setItem('loom-current',projectId)}
  s.target=0;s.layer=false;s.layout='Auto';
- if(!current&&!stored&&!takes.length)await starter();
- for(let i=0;i<64;i++)if(!take(i))s.pads[i]=fresh();
+ catalog=await catalogReady;
+ if(!catalog.length)tell('Sample catalog unavailable. Local projects still work. Open Samples to retry.');
+ else if(!current&&!stored&&!takes.length)await starter();
+ for(let i=0;i<64;i++)if(s.pads[i].take!=null&&!take(i))s.pads[i]=fresh();
  if(!current&&!stored&&takes.length&&!s.pads.some(p=>p.take))takes.slice(0,16).forEach((t,i)=>assign(t,i));
  baseline=snapshot();save();render();
 
@@ -1268,7 +1303,7 @@ function save(commit=true,immediate=false){
 }
 async function flush(){save();await writes}
 function resetPlayback(){
- halt();release();post('panic');post('plan',{items:[]});post('gate',{value:1});
+ halt();bpm=0;release();post('panic');post('plan',{items:[]});post('gate',{value:1});
  gate=1;bar=0;solos=[];queued=null;armed=live=progressOn=false;planMode='';linkedScene=-1;
  fxLatch=null;activeLoops.clear();soundsUI.reset();markedTakes.clear();laneIndex=0;progIndex=macroIndex=0;mixPage='App';arrPage='Steps'
 }
@@ -1278,15 +1313,16 @@ async function switchProject(data,audioData){
  const next=audioData??await hydrate(data.clips);
  const id=data.id??await db.put('projects',{state:data.state,clips:data.clips,at:Date.now()});
  localStorage.setItem('loom-current',id);
- resetPlayback();projectId=id;takes=next;s=model.extend(structuredClone(data.state));
+ resetPlayback();post('project');projectId=id;takes=next;s=model.extend(structuredClone(data.state));
  s.target=0;s.layer=false;s.layout='Auto';undo=[];redo=[];baseline=snapshot();close();go(0);change()
 }
 async function travelHistory(dir){
  if(recording||running)return tell('Stop playback and recording to change history.');
  const stack=dir==='undo'?undo:redo,frame=stack.at(-1);
  if(!frame)return tell('Nothing to '+dir);
- const clips=await hydrate(frame.clips);
+ const clips=await hydrate(frame.clips),page=bar,view=arrPage;
  (dir==='undo'?redo:undo).push(snapshot());stack.pop();resetPlayback();s=structuredClone(frame.state);takes=clips;
+ bar=Math.min(page,Math.ceil(s.length/16)-1);arrPage=view;
  if(!hw.link)s.target=0;
  baseline=snapshot();close();change();tell(dir==='undo'?'Undone':'Redone')
 }
@@ -1401,7 +1437,7 @@ function receiveScene(i){
  if(s.followScene&&planMode!=='Song'){
   const justLanded=running&&tick>=0&&tick%16===0&&performance.now()-lastStep<125;
   if(justLanded)tell('Scene received after beat · aligned from next step');
-  planMode='';post('plan',{items:[]});post('cue',{...sceneCue(i),now:justLanded,late:justLanded})
+  planMode='';post('plan',{items:[]});post('cue',{...sceneCue(i),followed:true,now:justLanded,late:justLanded})
  }
 }
 function land(c){
@@ -1769,7 +1805,14 @@ async function studioAction(a,b,c,i,el){
    const {bytes}=await db.get('images',s.image);
    if(a==='saveDevice')download(s.title+'.loom8',bytes);
    else if(a==='restoreDevice')await restoreDevice(bytes);
-   else{if(!hw.readOk)await transfer(()=>hw.read(bankProgress));const img=PB.split(bytes).sections.find(x=>x.tag==="LSMP")?.data;if(img&&sameBytes(img,emptyImage()))await writeBank(null);else await restoreBank(validBank(bytes))}
+   else{
+    const img=PB.split(bytes).sections.find(x=>x.tag==='LSMP')?.data;
+    if(!img)throw Error('This backup has no sample bank.');
+    if(hw.dirty&&!confirm('Discard staged sample edits and prepare to restore the backup?'))return;
+    if(!hw.readOk)await transfer(()=>hw.read(bankProgress));
+    if(sameBytes(img,emptyImage()))await writeBank(null);
+    else await restoreBank(img)
+   }
    break
   }
   case 'arr':arrPage=b;render();break;
@@ -1848,7 +1891,7 @@ const soundsUI=crates({
  editor,smart,addToBank,hardware,analyze,mine,
  state:()=>({catalog,s,tempo:bpm||s.tempo,key:harmony().key,names,takes,hw,sync:syncPreview,modal,ctx,recording,playing:!!(preview||pendingPreview)}),
  done(){close();change();go(1)},
- toPad(t){assign(t,take(slot())?free():slot());close();change();go(1);tell('Loaded '+label(slot()))},
+ toPad(t){assign(t,model.emptyPad(pad())?slot():free());close();change();go(1);tell('Loaded '+label(slot()))},
  volume(v){if(preview?.level)preview.level.gain.value=v},
  preview(t,loop,level,refresh){
   const play=()=>{listen(t,null,loop,1,level);preview.onended=()=>{preview=null;refresh()}};

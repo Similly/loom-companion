@@ -77,8 +77,8 @@ const server=http.createServer((req,res)=>{
  await p.locator('[data-set=length]').selectOption('256');
  await p.locator('[data-set=page]').selectOption('15');
  await p.locator('.step[data-step="255"]').last().tap();
- await click('undo');assert.equal(await p.locator('.step.on').count(),0);
- await click('redo');await p.locator('[data-set=page]').selectOption('15');
+ await click('undo');assert.equal(await p.locator('[data-set=page]').inputValue(),'15');assert.equal(await p.locator('.step.on').count(),0);
+ await click('redo');assert.equal(await p.locator('[data-set=page]').inputValue(),'15');
  assert.equal(await p.locator('.step.on').count(),2);
  await p.locator('.step[data-step="255"]').last().tap();
  await p.locator('[data-set=length]').selectOption('16');

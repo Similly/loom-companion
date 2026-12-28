@@ -51,9 +51,10 @@ export function curve(type,n,a,b,grid=1){
   return Math.round(a+f*(b-a))
  })
 }
+export const emptyPad=p=>!p.take&&!p.steps.some(row=>Object.keys(row).length);
 export function destinations(pads,bank,n){
  const order=Array.from({length:64},(_,i)=>(bank*16+i)%64);
- const empty=i=>!pads[i].take&&!pads[i].steps.some(row=>Object.keys(row).length);
+ const empty=i=>emptyPad(pads[i]);
  for(let i=0;i<64;i+=16)if(order.slice(i,i+16).every(empty))return order.slice(i,i+n);
  const free=order.filter(empty);
  return free.length>=n?free.slice(0,n):[]

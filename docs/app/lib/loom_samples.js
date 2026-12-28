@@ -546,7 +546,14 @@ export function build(items, rate = null, cache = new Map()) {
 export function keptOf(img) {
   const h = parseHeader(img.subarray(0, Math.min(BANK_HDR, img.length)));
   if (!h) return [];
+  // The data CRC excludes the directory. Check ranges before slicing or allocating.
+  const end = BANK_HDR + h.dataLen;
+  const inside = (start, size) => start >= BANK_HDR && start + size <= end;
   const blk = h.ver === 2 ? BLK_V2 : BLK;
+  if (end > img.length || h.entries.some(e => !e.n ||
+      !inside(e.adpOff, isWt(e) ? e.n : Math.ceil(e.n / 2)) ||
+      (!isWt(e) && !inside(e.ckOff, Math.ceil(e.n / blk) * 4))))
+    throw new Error("Invalid sample bank entry");
   return h.entries.map((e) => {
     let ckb = img.slice(e.ckOff, e.ckOff + Math.ceil(e.n / blk) * 4);
     if (blk !== BLK) {                        // a version 2 bank's: every other checkpoint (the same states, none lost)
@@ -620,14 +627,29 @@ export class Link {
   }
   req(cmd, args, ms = 3000) {
     return new Promise((resolve, reject) => {
-      this.wait = { cmd, resolve, timer: setTimeout(() => { this.wait = null; reject(new Error("The FM-1 stopped answering.")); }, ms) };
-      this.output.send([0xF0, ...HDR, cmd, ...args, 0xF7]);
+      if (this.closed) return reject(new Error("FM-1 disconnected"));
+      if (this.wait) return reject(new Error("FM-1 transfer already in progress"));
+      const timer = setTimeout(() => {
+        this.wait = null;
+        reject(new Error("The FM-1 stopped answering."));
+      }, ms);
+      this.wait = { cmd, resolve, reject, timer };
+      try { this.output.send([0xF0, ...HDR, cmd, ...args, 0xF7]); }
+      catch (error) { clearTimeout(timer); this.wait = null; reject(error); }
     });
   }
   async retry(cmd, args, ms, tries = 3) {
     for (let k = 1; ; k++) { try { return await this.req(cmd, args, ms); } catch (e) { if (k >= tries) throw e; } }
   }
-  close() { this.input.onmidimessage = null; }
+  close() {
+    this.closed = true;
+    this.input.onmidimessage = null;
+    if (this.wait) {
+      clearTimeout(this.wait.timer);
+      this.wait.reject(new Error("FM-1 disconnected"));
+      this.wait = null;
+    }
+  }
 }
 // ---- finding LOOM-8 as the installer and the backup page find FM-1s (fm1-base's web/fm1ports.js): every port is
 // asked the screen reader's HELLO, whatever it is called (Windows keeps an earlier firmware's name, or numbers it), and
@@ -646,7 +668,7 @@ function paired(midi) {
     const mates = ins.filter((i) => bare(i.name) === bare(o.name));
     const named = mates.length === 1 && mates[0].name !== o.name && (apart.test(o.name || "") || apart.test(mates[0].name || "")) &&
       !outs.some((x) => x.name === mates[0].name);
-    outputs.set(k, named ? { id: o.id, name: mates[0].name, state: o.state, open: () => o.open(), send: (d) => o.send(d) } : o);
+    outputs.set(k, named ? { id: o.id, name: mates[0].name, get state() { return o.state; }, open: () => o.open(), send: (d) => o.send(d) } : o);
   }
   return { inputs: midi.inputs, outputs };
 }
