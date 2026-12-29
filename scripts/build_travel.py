@@ -32,12 +32,20 @@ for clip in catalog:
     assert len(raw) >= clip["frames"]*2+44
     sounds[clip["id"]] = base64.b64encode(raw).decode("ascii")
 
+preview_worker = "\n".join([
+    module("{sendBank,BANK_HDR}", inline("lib/fm1ports.js") + "\n" + inline("lib/loom_samples.js"), "sendBank,BANK_HDR"),
+    inline("preview/render.js"),
+    inline("preview/worker.js"),
+])
+preview_wasm = base64.b64encode((app / "preview/app.wasm").read_bytes()).decode("ascii")
+
 source = "\n".join([
+    "window.travelPreview="+json.dumps({"worker":preview_worker,"wasm":preview_wasm})+";",
     "window.travelCatalog="+json.dumps(catalog)+";",
     "window.travelSounds="+json.dumps(sounds)+";",
     "window.travelEngine=URL.createObjectURL(new Blob(["+json.dumps(read("engine.js"))+"],{type:'text/javascript'}));",
     module("dsp", inline("lib/dsp.js"), exported("lib/dsp.js")),
-    module("{PB}", inline("lib/backup.js"), "PB"),
+    module("{PB,projectSlots,projectImage}", inline("lib/backup.js"), exported("lib/backup.js")),
     module("model", inline("lib/model.js"), exported("lib/model.js")),
     module("db", inline("lib/idb.js"), exported("lib/idb.js")),
     module("L", inline("lib/fm1ports.js")+"\n"+inline("lib/loom_samples.js"),

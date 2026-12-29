@@ -47,12 +47,12 @@ export function crates(api){
  function reset(){
   multi=false;exit();selected=clip=reference=lab=layerSource=rendered=null;related=null;kit=[];locks.clear();checked.clear();kitPick=false;filters=initial();tab='Browse'
  }
- async function refreshCache(){
+ async function refreshCache(draw=true){
   if(window.travelSounds||!window.caches)return;
   try{
    const keys=await (await caches.open('loom-clips-v1')).keys();
    offline=new Set(keys.map(k=>new URL(k.url).pathname.split('/').pop().replace(/\.wav$/,'')));
-   if(read().modal==='samples'){if(tab==='Discover')discover();else show()}
+   if(draw&&read().modal==='samples'){if(tab==='Discover')discover();else show()}
   }catch{}
  }
  const url=t=>new URL('./samples/'+t.id+'.wav',location.href).href;
@@ -69,12 +69,15 @@ export function crates(api){
   if(x.length!==t.frames||rate!==32000)throw Error('Unexpected audio format');
   return {samples:Float32Array.from(x),sr:rate,start:0,end:x.length}
  }
- async function cachePack(pack,remove){
+ async function cachePack(pack,remove,onProgress=()=>{}){
   if(saving||window.travelSounds)return;
-  if(!window.caches)throw Error('Offline storage unavailable. Use Travel.');
+  if(!window.caches)throw Error('Offline storage unavailable in this browser.');
   const items=all().filter(t=>pack==='Full Library'||pack==='Essentials'&&t.essential||pack==='Travel'&&t.travel||t.pack===pack);
+  if(!items.length)throw Error('Open the sample library online first.');
   if(remove&&!confirm('Remove these cached sounds? Imported takes and project audio stay on this device.'))return;
-  const cache=await caches.open('loom-clips-v1');saving=pack;
+  saving=pack;
+  let cache;
+  const total=items.length;
   let n=0,failed=0;
   async function worker(){
    while(items.length){
@@ -89,10 +92,16 @@ export function crates(api){
      }
     }catch{failed++}
     n++;progress=pack+' · '+n+' checked · '+items.length+' left';
-    if($('#packProgress'))$('#packProgress').textContent=progress
+    if($('#packProgress'))$('#packProgress').textContent=progress;
+    onProgress(n,total,failed)
    }
   }
-  try{await Promise.all([worker(),worker(),worker()])}finally{
+  try{
+   cache=await caches.open('loom-clips-v1');
+   await refreshCache(false);
+   await Promise.all([worker(),worker(),worker()]);
+   return {total,failed}
+  }finally{
    saving='';progress=pack+' · '+n+' checked'+(failed?' · '+failed+' failed. Retry online.':' · Done');
    if(tab==='Discover'&&read().modal==='samples')discover();tell(progress)
   }
@@ -102,7 +111,7 @@ export function crates(api){
   const cards=(list,presets=false)=>list.map(name=>{
    const items=all().filter(t=>presets?(name==='Full Library'||(name==='Travel'?t.travel:t.essential)):t.pack===name);
    const count=items.filter(local).length,mb=items.reduce((sum,t)=>sum+44+t.frames*2,0)/1048576;
-   return '<div class="crateCard panel">'+button('pack:'+name,esc(name)+'<small>'+items.length+' sounds · '+mb.toFixed(1)+' MiB</small>','grow')+
+   return '<div class="crateCard panel">'+button('pack:'+name,esc(presets&&name==='Travel'?'400-sound collection':name)+'<small>'+items.length+' sounds · '+mb.toFixed(1)+' MiB</small>','grow')+
     (window.travelSounds?'':button((count===items.length?'remove:':'download:')+name,count===items.length?'Remove':count?'↓ '+count+'/'+items.length:'↓ Save','mint'))+'</div>'
   }).join('');
   view('Discover · '+all().length,nav()+'<div class="row">'+btn('import','Import')+button('zip','Import ZIP')+button('lucky','Lucky dip','orange')+'</div>'+
@@ -498,7 +507,7 @@ export function crates(api){
    case 'gain':case 'kitPitch':if(k==='kitPitch')kitPitch[kitIndex]=+v;await hit(kitIndex);break
   }
  }));
- return {browser,show,audition,use,reset,exit,refreshCache,exportPack,importZip,labView,menu,
+ return {browser,show,audition,use,reset,exit,refreshCache,cachePack,exportPack,importZip,labView,menu,
   open:()=>{switchTab('Browse');refreshCache()},
   async starter(){
    const first=['388431','388446','388428','388447'].map(id=>find('hit-'+id));

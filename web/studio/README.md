@@ -16,7 +16,9 @@ Use MIDIWeb Browser on iPhone. Use distinct track channels, reserve 9–11 for F
 
 USB3 can play notes, report the current scene and receive CCs. USB4 adds a snapshot of all mapped mixer controls and advance notice for bar-based scene cues. A dash means unknown. Kit sends are relative offsets with a shared control. Track mutes are scene mutes. Use Capture and Recall explicitly. T1-end, immediate switches, older firmware, webview latency and missed clock messages can affect the downbeat. Test on hardware before relying on live timing.
 
-The project strip's **FM-1 backup** handles complete standard-device images. Save on hardware and stop first. A restore replaces all project slots and presets, asks for device confirmation and keeps a pre-restore safety copy. After restarting, reconnect and restore the bank separately. Backups and versions stay in the current browser until exported. Do not disconnect during writes.
+Under **Projects → FM-1**, stop and save on the unit, choose a source slot and name your local copy. **Load** asks for a destination and saves any existing project under **Previous slot contents** before sending only that slot. Confirm with SEL. Select the slot on the unit before opening **Edit active project**. Use **Manage → Export .loom8** for external storage. **Import .loom8** accepts single projects and lets you choose a project from a standard backup. Samples are shared and stored separately.
+
+**Projects → FM-1 → Full backup** handles complete standard-device images. Save on hardware and stop first. A restore replaces all project slots and presets, asks for device confirmation and keeps a pre-restore safety copy. After restarting, reconnect and restore the bank separately. Backups and versions stay in the current browser until exported. Do not disconnect during writes.
 
 ## Live editing with USB6
 

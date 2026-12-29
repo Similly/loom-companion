@@ -418,3 +418,8 @@ body:has(.beatDesk)>#notice{inset:max(8px,env(safe-area-inset-top)) 12px auto;wi
 #sheet:has([data-set="lock.pitch"]),#sheet:has(#draftGrid),#sheet:has([data-do="resetScene"]),#sheet:has([data-do^="copyPart:"]){height:auto;max-height:92dvh}
 #sheet:has([data-set="lock.pitch"]) #body>button{width:48%}
 #sheet:has([data-set="lock.pitch"]) [data-do=testStep]{background:var(--g);color:var(--bg)}
+.fmCopy{overflow-wrap:anywhere}
+.fmCopy small{display:block;margin-top:4px}
+#fmName{width:100%}
+.fmHistory>summary,.fmCopy summary{cursor:pointer;color:var(--g);padding:8px 0;font-weight:600}
+.fmCopy summary{font-size:14px}

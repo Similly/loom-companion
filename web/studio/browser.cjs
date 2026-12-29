@@ -7,14 +7,15 @@ const server=http.createServer((req,res)=>{
  let file=req.url.split('?')[0];if(file.endsWith('/'))file+='index.html';
  if(!file.startsWith('/app/')||file.includes('..'))return res.writeHead(404).end();
  const data=fs.readFileSync('docs'+file);
- res.writeHead(200,{'Content-Type':({js:'application/javascript',css:'text/css',json:'application/json',html:'text/html',wav:'audio/wav',png:'image/png',webmanifest:'application/manifest+json'})[file.split('.').pop()]});res.end(data)
+ res.writeHead(200,{'Content-Type':({js:'application/javascript',css:'text/css',json:'application/json',html:'text/html',wav:'audio/wav',wasm:'application/wasm',png:'image/png',webmanifest:'application/manifest+json'})[file.split('.').pop()]});res.end(data)
 });
 (async()=>{
  if(!live)await new Promise(r=>server.listen(8921,'127.0.0.1',r));
  const b=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--no-proxy-server','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  const p=await b.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
  p.setDefaultTimeout(live?30000:8000);p.setDefaultNavigationTimeout(90000);
- let errors=[];
+ let errors=[],sampleRequests=0;
+ p.on('request',req=>{if(/\/samples\/[^/]+\.wav$/.test(req.url()))sampleRequests++});
  p.on('pageerror',e=>{errors.push(e.message);console.log('JS error',e.message)});
  p.on('console',m=>{if(m.type()==='error')console.log('error',m.text().slice(0,200))});
  p.on('dialog',d=>d.accept());
@@ -23,8 +24,25 @@ const server=http.createServer((req,res)=>{
  const fn=fs.readFileSync('web/tests/fake-fm1.mjs','utf8').replace(/import .*;/,'').replaceAll('export ','');
  try{
  await p.goto((live?'https://similly.github.io/loom-companion/app/':'http://127.0.0.1:8921/app/')+(travel?'travel.html':''));
+ if(!travel&&!live){
+  await p.waitForFunction(()=>navigator.serviceWorker.controller);
+  await click('more');
+  await p.locator('#cacheStatus').filter({hasText:'App ready to open offline'}).waitFor();
+  assert.equal(sampleRequests,0);
+  assert.equal(await p.evaluate(async()=>(await (await caches.open('loom-clips-v1')).keys()).length),0);
+  await p.context().setOffline(true);
+  await p.reload();
+  await click('more');
+  await p.locator('#cacheStatus').filter({hasText:'App ready to open offline'}).waitFor();
+  assert.equal(await p.locator('.pad.loaded').count(),0);
+  await p.context().setOffline(false);
+  await p.locator('#body [data-do=takes]').click();
+  await click('starter');
+  await click('close');
+ }
  await p.locator('[data-pad="0"].loaded').waitFor();
  await p.evaluate(async code=>{
+  window.PB=(await import('./lib/backup.js')).PB;
   const {L}=await import('./lib/fm1.js');window.testL=L;window.fake=Function('L',code+';return makeAccess()')(L);
   const a=fake.access;Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>a});
   window.input=a.inputs.get('i3');window.sent=[];const o=a.outputs.get('o3'),send=o.send.bind(o);o.send=d=>{window.sent.push(d);if(d[1]!==80&&d[0]===240)send(d)};
@@ -136,12 +154,93 @@ const server=http.createServer((req,res)=>{
  assert.match(await p.locator('[data-do="distribute"]').innerText(),/B01.*B08/);
  await click('audition');await wait(150);await shot('edit');await click('distribute');await p.locator('[data-pad="23"].loaded').waitFor();
  assert.equal(await p.locator('.pad.loaded').count(),8);
- await click('more');
+ await click('projects');
  const [file]=await Promise.all([p.waitForEvent('download'),click('exportSession')]);
  const [chooser]=await Promise.all([p.waitForEvent('filechooser'),click('restoreSession')]);
  await chooser.setFiles(await file.path());await p.locator('dialog').waitFor({state:'hidden'});
  assert.equal(await p.locator('.pad.loaded').count(),8);console.log('session roundtrip OK');
  await click('tab:0');await click('connect');await p.locator('#link.connected').waitFor();
+ // A real firmware fixture exercises the renderer when the firmware checkout is present.
+ const previewFixture='fm1-loom/tests/fixtures/format38.loom8';
+ const fixture=fs.existsSync(previewFixture)?[...fs.readFileSync(previewFixture)]:null;
+ // Simulate the backup stream and the device's restore reads on the same MIDI pair.
+ await p.evaluate(fixture=>{
+  const output=fake.access.outputs.get('o3'),send=output.send.bind(output);
+  const le=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24];
+  const image=[76,77,56,66,2,0,24,0,0,0,0,0];
+  image.push(...le(PB.crc32(image)));
+  const source=fixture?PB.parse(Uint8Array.from(fixture)).objs:null;
+  for(let id=1;id<=24;id++){
+   const data=source&&id<=8?[...source[id-1].data]:Array(70).fill(id);
+   image.push(id,0,...le(data.length).slice(0,2),...le(PB.crc32(data)),...data)
+  }
+  image.push(...le(PB.crc32(image)));
+  const reply=(cmd,body)=>input.deliver(PB.frame(cmd,body));
+  const request=(addr,len)=>reply(48,[0,...le(addr),...le(len).slice(0,3)]);
+  let size;
+  output.send=d=>{
+   const frame=PB.parseFrame(d);
+   if(!frame)return send(d);
+   if(frame.cmd===66){
+    for(let i=0;i<image.length;i+=128)reply(66,[...le(i),...image.slice(i,i+128)]);
+    reply(67,[...le(image.length),...le(PB.crc32(image)),0,0])
+   }else if(frame.cmd===65){
+    window.restored=[];
+    size=frame.body[0]+256*frame.body[1];
+    request(0,512)
+   }else if(frame.cmd===48){
+    if(frame.body[4]===193)return request(0xc0000000,8);
+    if(frame.body[4]===192)return;
+    restored.push(...frame.body.slice(8));
+    if(restored.length===size)request(0xc1000000,8);
+    else request(restored.length,Math.min(512,size-restored.length))
+   }
+  }
+ },fixture);
+ await click('projects');await click('fmSave:1');
+ await p.fill('#fmName','Night drive');await p.click('#fmSubmit');
+ const copy=p.locator('.fmCopy').filter({hasText:'Night drive'}).first();
+ await copy.waitFor({timeout:30000});await shot('projects');
+ if(fixture){
+  const preview=copy.locator('[data-do^="fmPreview:"]');
+  await preview.click();
+  await preview.filter({hasText:'Stop'}).waitFor();
+  await preview.click();
+  await copy.locator('summary').click();
+  await copy.getByText('Update from FM-1').click();
+  await p.locator('[data-do^="fmRefresh:"][data-do$=":1"]').click();
+  await preview.waitFor({timeout:30000});
+  assert.equal(await copy.count(),1);
+  await copy.locator('summary').click();
+  const [wav]=await Promise.all([p.waitForEvent('download'),copy.getByText('Download WAV').click()]);
+  assert.equal(fs.readFileSync(await wav.path()).toString('ascii',8,12),'WAVE');
+  await copy.locator('summary').click()
+ }
+ await copy.locator('summary').click();
+ await copy.getByText('Rename').click();await p.fill('#fmName','Daylight');await p.click('#fmSubmit');
+ await p.locator('.fmCopy').filter({hasText:'Daylight'}).getByRole('button',{name:'Load',exact:true}).click();
+ await p.locator('[data-do^="fmTarget:"][data-do$=":3"]').click();
+ await p.getByText('Previous slot contents (1)').waitFor();
+ await p.evaluate(fixture=>{
+  const records=PB.parse(Uint8Array.from(restored)).objs;
+  const source=fixture?PB.parse(Uint8Array.from(fixture)).objs.slice(1,8).map(o=>[...o.data]):
+   Array.from({length:7},(_,i)=>Array(70).fill(i+2));
+  if(records.some((o,i)=>i<15||i>21?!o.left:o.left||String(o.data)!==String(source[i-15]))){
+   throw Error('Restore changed records outside the chosen slot or did not match the saved project.')
+  }
+ },fixture);
+ const saved=p.locator('.fmCopy').filter({hasText:'Daylight'}).first();
+ await saved.locator('summary').click();
+ const [projectFile]=await Promise.all([p.waitForEvent('download'),saved.getByText('Export .loom8').click()]);
+ const [projectChooser]=await Promise.all([p.waitForEvent('filechooser'),click('fmImport')]);
+ await projectChooser.setFiles(await projectFile.path());
+ await p.fill('#fmName','Imported');await p.click('#fmSubmit');
+ const imported=p.locator('.fmCopy').filter({hasText:'Imported'});
+ await imported.locator('summary').click();await imported.getByText('Delete').click();
+ await imported.waitFor({state:'detached'});
+ await click('deviceFiles');await p.locator('[data-do=captureDevice]').waitFor();
+ await click('fmProjects');await saved.waitFor();
+ await click('close');console.log('FM-1 slot roundtrip OK');
  await p.evaluate(()=>{input.deliver([240,125,80,68,4,3,1,8,36,11,2,64,0,0,3,1,0,0,4,2,0,0,5,0,0,0,6,3,0,0,7,4,0,0,8,5,0,0,247]);input.deliver([240,125,80,68,6,1,0,0,0,3,1,0,0,1,0,3,4,0,0,0,60,64,67,0,247])});
  await p.evaluate(async code=>{
   const L=window.testL;
@@ -206,9 +305,23 @@ const server=http.createServer((req,res)=>{
  await p.evaluate(()=>input.deliver([252]));if(!await p.locator('dialog').isVisible())await click('connect');
  await click('readBank');await click('bankSelect');await p.locator('[data-do^="stage:"]').last().click();await click('write');await p.locator('[data-do="bankTake:0"]').waitFor();assert.equal(await p.evaluate(()=>fake.fm1.count()),1);
  await click('close');await click('more');
- if(!travel)await p.waitForFunction(()=>document.querySelector('#cacheStatus')?.innerText.includes('Offline ready'),null,{timeout:100000});
- console.log('cache',await p.locator('#cacheStatus').textContent());await click('close');
- await p.context().setOffline(true);if(!travel)await p.reload();else await click('tab:1');await click('samples');await click('sample:817609-1');await p.locator('[data-do="use:chop"]').waitFor();console.log('offline OK');
+ if(!travel&&!live){
+  await click('offlineSamples');
+  await p.locator('#offlineSampleStatus').filter({hasText:'400 sounds available offline'}).waitFor({timeout:100000});
+  const catalog=await p.evaluate(async()=>await (await fetch('./samples/index.json')).json());
+  const cached=()=>p.evaluate(async()=>(await (await caches.open('loom-clips-v1')).keys()).map(key=>key.url.split('/').pop().slice(0,-4)).sort());
+  assert.deepEqual(await cached(),catalog.filter(item=>item.travel).map(item=>item.id).sort());
+  await click('close');await click('tab:1');await click('samples');
+  await p.locator('[data-crate="tab:Discover"]').click();
+  const pack=catalog.find(item=>!item.travel).pack;
+  await p.locator('[data-crate="download:'+pack+'"]').click();
+  await p.locator('[data-crate="remove:'+pack+'"]').waitFor({timeout:100000});
+  assert.deepEqual(await cached(),catalog.filter(item=>item.travel||item.pack===pack).map(item=>item.id).sort());
+ }else await click('close');
+ await p.context().setOffline(true);
+ if(!travel)await p.reload();else await click('tab:1');
+ await click('samples');await click('sample:817609-1');
+ await p.locator('[data-do="use:chop"]').waitFor();console.log('offline OK');
  assert.equal(errors.length,0);
  }catch(e){console.error(e.message.slice(0,400),await p.locator('body').innerText().then(x=>x.slice(-330)));await shot('error');process.exitCode=1}
  finally{await b.close();server.close()}

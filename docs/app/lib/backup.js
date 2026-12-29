@@ -263,3 +263,36 @@ export const PB = (() => {
            ours, pack7, unpack7, crc32, frame, parseFrame, response, parseRequest, parseIdentity, parse, split, join, only, partsOf, summary, backup,
            restore };
 })();
+
+// Standard LOOM-8 APP_BACKUP_OBJS. Only the seven objects of one slot may
+// be written. PB.only marks every other record BU_LEFT, including presets.
+const slots = {
+  n: 3, first: 1, per: 7, ids: Array.from({length: 24}, (_, i) => i + 1),
+  describe([settings]) {
+    const data = settings.data;
+    if (data.length < 67) return null;
+    return ((data[20] | data[21] << 8) / 10) + ' BPM';
+  }
+};
+
+export function projectSlots(image) {
+  const {objs} = PB.parse(image);
+  if (objs.length !== (image[4] === 2 ? 24 : 22) || objs.some((o, i) => o.obj !== i + 1)) {
+    throw Error('Unsupported FM-1 project layout.');
+  }
+  const projects = PB.partsOf(objs, slots);
+  for (let k = 0; k < slots.n; k++) {
+    const start = slots.first + k * slots.per;
+    const records = objs.slice(start, start + slots.per);
+    if (records.some(o => o.data.length) && !projects.some(p => p.k === k)) {
+      throw Error('Incomplete project in slot ' + (k + 1));
+    }
+  }
+  return projects;
+}
+
+export function projectImage(image, from, to = from) {
+  if (![1, 2, 3].includes(to)) throw Error('Choose a target slot.');
+  if (!projectSlots(image).some(p => p.k + 1 === from)) throw Error('No saved project in slot ' + from);
+  return PB.only(image, slots, from - 1, to - 1);
+}

@@ -4,7 +4,7 @@ import {crates} from './lib/crates.js';
 import * as wire from './lib/device.js';
 import {projectEditor} from './lib/editor.js';
 import * as model from './lib/model.js';
-import {PB} from './lib/backup.js';
+import {PB,projectSlots,projectImage} from './lib/backup.js';
 import {Engine} from './engine.js';
 import * as db from './lib/idb.js';
 import * as dsp from './lib/dsp.js';
@@ -42,6 +42,7 @@ function tell(text){
 }
 const safe=fn=>async(...args)=>{try{return await fn(...args)}catch(e){console.error(e);tell(e.message||String(e))}};
 function open(title,html,id=''){
+ if(fmPreviewId!==null)stopPreview();
  modal=id;sheet.querySelector('[data-do="close"]').textContent=id==='edit'?'Close':'Done';$('#title').textContent=title;body.innerHTML=html;body.scrollTop=0;
  if(!sheet.open)sheet.showModal()
 }
@@ -128,7 +129,11 @@ async function audio(){
  })();
  await startup
 }
+let fmPreviewId=null;
 function stopPreview(){
+ const fmPlay=$('[data-do="fmPreview:'+fmPreviewId+'"]');
+ if(fmPlay)fmPlay.textContent='▶ Preview';
+ fmPreviewId=null;
  const play=$('[data-do="hearClip"]');if(play)play.textContent='▶';
  pendingPreview=null;if(preview){preview.onended=null;preview.stop();preview=null}}
 function listen(t,k=null,loop=false,speed=1,level=1){
@@ -1092,6 +1097,7 @@ async function hardware(){
  backups=(await db.all('backups')).reverse();
  const plan=hw.plan(quality||null);
  open('FM-1 & sample bank',`<div class="row"><b>${esc(hw.link?hw.firmware||'LOOM-8':'USB MIDI')}</b>${btn(hw.link?'disconnect':'connect',hw.link?'Disconnect':'Connect FM-1')}</div>
+ ${btn('fmProjects','FM-1 projects','orange')}
  <p>Standard FM-1 only. Save your project and stop the transport before working with flash.</p>
  <div class="row">${btn('readBank',hw.readOk?'Read again':'Read sample bank','primary')}${btn('bankBackup','Back up','',!hw.readOk||!hw.devImg?'disabled':'')}</div>
  ${hw.readOk?`<div class="panel stack">${field('New sample quality',choose('quality',[[0,'Auto'],...L.RATES.map(n=>[n,n+' Hz'])],quality))}
@@ -1100,15 +1106,16 @@ async function hardware(){
  <p>Tap a slot to copy it to Takes. Moving slots may change existing beats.</p>
  <div class="row wrap">${btn('bankSelect','Add take')}${btn('wavetable','Wavetable')}${btn('factory','Factory from backup')}</div>
  <div class="row">${btn('erase','Erase bank')}${btn('write','Send bank','primary',plan.err||!plan.img?'disabled':'')}</div></div>`:''}
- <h3>Backups</h3>${btn('restoreFile','Restore .lsmp or .loom8')}
+ <h3>Sample bank backups</h3>${btn('restoreFile','Restore .lsmp or .loom8')}
  ${backups.map(b=>`<div class="row"><small>${new Date(b.at).toLocaleString('en')}</small>${btn('bankExport:'+b.id,'Save')}${btn('restore:'+b.id,'Restore')}</div>`).join('')}`,'hardware')
 }
-async function transfer(fn){
+async function transfer(fn,after=hardware){
+ if(busy)throw Error('Transfer already in progress.');
  if(!hw.link)throw Error('Connect FM-1 first.');
- if(/\bSD\b/i.test(hw.firmware))throw Error('Flash bank unavailable on LOOM-8 SD.');
+ if(/\bSD\b/i.test(hw.firmware))throw Error('This transfer requires a standard FM-1.');
  if(running||recording)throw Error('Stop playback and recording first.');
  release();busy=true;open('FM-1 transfer','<progress id="progress" max="1"></progress><p>Keep this page open and leave USB connected.</p>','busy');
- try{await fn()}finally{busy=false;await hardware()}
+ try{await fn()}finally{busy=false;await after()}
 }
 function sameBytes(a,b){return a===b||!!(a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]))}
 function validBank(bytes){
@@ -1267,17 +1274,17 @@ async function restoreSession(f){
  delete state.image;if(attached)state.image=await db.put('images',{bytes:attached,at:Date.now()});state.preview=map.get(state.preview)||null;
  await switchProject({state,clips:metadata(imported)},imported);go(1)
 }
+let offlineSampleStatus='About 37 MiB. Save individual packs in Samples → Packs.';
 let cacheStatus='Checking offline files…';
 function more(){
  open('LOOM-8 Studio',`<div class="row">${btn('projects','Projects','mint grow')}${btn('undo','Undo')}${btn('redo','Redo')}</div><div class="row">${btn('hardware','FM-1 & sample bank','primary')}${btn('timing','Timing & MIDI')}</div>
  ${btn('deviceEdit','FM-1 project editor · USB5/6','mint')}
  ${field('Appearance',choose('theme',['Dark','Light','System'],s.theme))}
  ${field('Landscape camera',choose('camera',cameraModes,cameraMode,'Landscape camera'))}
- <div class="panel stack"><h3>On this device</h3><p id="cacheStatus">${esc(cacheStatus)}</p>${btn('offline','Save for offline use','mint')}
+ <div class="panel stack"><h3>On this device</h3><p id="cacheStatus">${esc(cacheStatus)}</p>${window.travelSounds?'':btn('offlineSamples','Save 400 sounds offline','mint')+`<p id="offlineSampleStatus" role="status">${esc(offlineSampleStatus)}</p>`}
  <p>Open in MIDIWeb Browser on iPhone for USB MIDI. Choose Open Site as App for full screen. Test in airplane mode before traveling.</p>
- ${window.travelSounds?'':'<a href="./travel.html">Open Travel edition · 400 sounds included ↗</a>'}
- <p>Sessions live in this browser. Export before clearing website data or changing browsers.</p>
- ${btn('exportSession','Export session')} ${btn('restoreSession','Import session')}</div>
+ ${window.travelSounds?'':'<a href="./travel.html">Travel backup for MIDIWeb ↗</a>'}
+ </div>
  <div class="panel stack">${btn('takes','Takes')} ${btn('sources','Recording')} ${btn('panic','Stop all')}
  <p>${node?.fallback?'Stereo compatibility engine':'Web Audio'} · ${ctx?.sampleRate||'—'} Hz · ${stream?'Input active':'Input off'}</p></div>
  <p><a href="./guide.html" target="_blank" rel="noopener">User guide ↗</a> · <a href="../install/" target="_blank" rel="noopener">Firmware installer ↗</a> · <a href="https://github.com/Similly/loom-companion/tree/ios/docs/app" target="_blank" rel="noopener">Source · MPL 2.0</a></p>`,'more')
@@ -1574,22 +1581,38 @@ document.addEventListener('click',safe(async e=>{
   case 'starter':await starter();takeList();break;
   case 'exportSession':await exportSession();break;
   case 'restoreSession':pick('.loomweb',false,restoreSession);break;
-  case 'offline':await offline();break;
+  case 'offlineSamples':await saveOfflineSamples(el);break;
   default:if(modal==='edit'&&a!=='bankAdd')await editAction(a,b);else if(a==='bankAdd')await editAction(a,b);else await bankAction(a,i)
  }
 }));
 function cacheMessage(msg){cacheStatus=msg;if($('#cacheStatus'))$('#cacheStatus').textContent=msg}
 async function offline(){
- if(window.travelSounds){cacheMessage('Travel edition · 400 embedded samples. Use Make Available Offline in MIDIWeb Browser.');return}
- if(!navigator.serviceWorker){cacheMessage('This browser does not support offline caching.');return}
- cacheMessage('Preparing offline files…');
- const reg=await navigator.serviceWorker.register('./sw.js');reg.update().catch(()=>{});
- const ready=await navigator.serviceWorker.ready;
- ready.active.postMessage('status')
+ if(window.travelSounds){cacheMessage('Travel backup · 400 embedded sounds. Use Make Available Offline in MIDIWeb Browser.');return}
+ if(!navigator.serviceWorker){cacheMessage('This browser does not support offline app startup.');return}
+ const registration=await navigator.serviceWorker.register('./sw.js');
+ registration.update().catch(()=>{});
+ await navigator.serviceWorker.ready;
+ cacheMessage('App ready to open offline. Sample downloads are optional.')
+}
+async function saveOfflineSamples(button){
+ function report(message){
+  offlineSampleStatus=message;
+  const status=$('#offlineSampleStatus');
+  if(status)status.textContent=message
+ }
+ button.disabled=true;
+ try{
+  report('Preparing sample download…');
+  const result=await soundsUI.cachePack('Travel',false,(done,total)=>report('Checking '+done+' / '+total+' sounds…'));
+  if(result)report(result.failed
+   ? (result.total-result.failed)+' / '+result.total+' sounds saved. Retry online.'
+   : result.total+' sounds available offline.');
+  else report('A sample download is already running.')
+ }catch(error){report(error.message)}
+ finally{button.disabled=false}
 }
 async function init(){
- if(navigator.serviceWorker)navigator.serviceWorker.onmessage=e=>cacheMessage(e.data);
- offline().catch(()=>cacheMessage('Offline cache unavailable. Try again online.'));
+ offline().catch(()=>cacheMessage('Offline app unavailable. Try again online.'));
 
  const pref=localStorage.getItem('loom-camera');
  if(cameraModes.some(([key])=>key===pref))cameraMode=pref;
@@ -1602,7 +1625,7 @@ async function init(){
  s.target=0;s.layer=false;s.layout='Auto';
  catalog=await catalogReady;
  if(!catalog.length)tell('Sample catalog unavailable. Local projects still work. Open Samples to retry.');
- else if(!current&&!stored&&!takes.length)await starter();
+ else if(window.travelSounds&&!current&&!stored&&!takes.length)await starter();
  for(let i=0;i<64;i++)if(s.pads[i].take!=null&&!take(i))s.pads[i]=fresh();
  if(!current&&!stored&&takes.length&&!s.pads.some(p=>p.take))takes.slice(0,16).forEach((t,i)=>assign(t,i));
  baseline=snapshot();save();render();
@@ -1668,13 +1691,237 @@ const projectRow=(x,version=false)=>{
  const v=x.state,secs=Math.round(v.song.reduce((a,b)=>a+b.bars,0)*240/v.tempo);
  return `<div class="row panel">${btn((version?'version:':'openProject:')+x.id,esc(v.title)+'<small>'+v.tempo+' BPM · '+names[v.key]+' '+scales[v.scale]+(secs?' · '+Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0'):'')+' · '+new Date(x.at||Date.now()).toLocaleString()+'</small>',!version&&x.id===projectId?'mint grow':'grow')}${v.preview?btn('previewProject:'+x.id+':'+(version?'versions':'projects'),'▶'):''}</div>`
 };
+function projectTabs(fm) {
+ return `<div class="row" aria-label="Project library">
+  ${btn('studioProjects','Studio',fm?'grow':'grow mint')}
+  ${btn('fmProjects','FM-1',fm?'grow mint':'grow')}
+ </div>`
+}
+
+const slotButtons = action => list(3,k=>btn(action+':'+(k+1),'Slot '+(k+1),'grow'));
+function fmRow(copy) {
+ const {id,name,slot,at,tempo}=copy;
+ return `<div class="panel stack fmCopy">
+  <div class="row">
+   <div class="grow"><b>${esc(name)}</b><small>${esc(tempo)} · Slot ${slot} · ${new Date(at).toLocaleString(undefined,{dateStyle:'short',timeStyle:'short'})}</small></div>
+   ${copy.audio?btn('fmPreview:'+id,'▶ Preview','orange'):''}
+   ${btn('fmLoad:'+id,'Load','mint')}
+  </div>
+  <details><summary>Manage</summary>
+   <div class="row wrap">${!copy.automatic?btn('fmUpdate:'+id,'Update from FM-1'):''}${copy.audio?btn('fmAudio:'+id,'Download WAV'):''}${btn('fmRename:'+id,'Rename')}${btn('fmExport:'+id,'Export .loom8')}${btn('fmDelete:'+id,'Delete','orange')}</div>
+  </details>
+ </div>`
+}
+
+async function fmProjects() {
+ stopPreview();
+ const copies=(await db.all('images')).filter(x=>x.kind==='fmProject').reverse();
+ const previous=copies.filter(x=>x.automatic);
+ const saved=copies.filter(x=>!x.automatic);
+ open('Projects',`${projectTabs(true)}
+  <div class="panel stack">
+   <div class="row"><h3>Save from FM-1</h3>${hw.link?btn('deviceEdit','Edit active project','orange'):btn('fmConnect','Connect','primary')}</div>
+   ${hw.link?`<p>Stop and save on the FM-1, then choose a slot to copy.</p>
+    <div class="row">${slotButtons('fmSave')}</div>`:'<p>Connect via USB to save or load a slot.</p>'}
+  </div>
+  <div class="row"><h3>In this browser</h3>${btn('fmImport','Import .loom8')}</div>
+  ${saved.map(fmRow).join('')||'<p>Your saved FM-1 projects will appear here.</p>'}
+  ${previous.length?`<details class="stack fmHistory"><summary>Previous slot contents (${previous.length})</summary>${previous.map(fmRow).join('')}</details>`:''}
+  <p>All slots share one sample bank. Project copies exclude samples.</p>
+  <div class="row">${btn('hardware','Sample bank','grow')}${btn('deviceFiles','Full backup','grow')}</div>`,'fmProjects')
+}
+
+function nameProject(title,value,saveCopy) {
+ open(title,`<div class="panel stack">
+  <input id="fmName" aria-label="Project name" maxlength="100" placeholder="Project name" value="${esc(value)}">
+  <div class="row">${btn('fmProjects','Cancel')}<button id="fmSubmit" class="mint grow">Save</button></div>
+ </div>`,'fmName');
+ const input=$('#fmName'),submit=$('#fmSubmit');
+ input.oninput=()=>{submit.disabled=!input.value.trim()};
+ input.oninput();
+ input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)submit.click()};
+ submit.onclick=safe(async()=>{
+  if(submit.disabled||busy)return;
+  submit.disabled=true;
+  try {await saveCopy(input.value.trim())} finally {submit.disabled=false}
+ });
+ input.focus();
+ input.select()
+}
+
+async function renderProjectPreview(image,slot) {
+ const base=new URL('./preview/',location.href);
+ const portable=window.travelPreview;
+ let wasm;
+ if(portable)wasm=Uint8Array.from(atob(portable.wasm),c=>c.charCodeAt(0)).buffer;
+ else{
+  const response=await fetch(new URL('app.wasm',base),{signal:AbortSignal.timeout(20000)});
+  if(!response.ok)throw Error('The preview engine could not be downloaded.');
+  wasm=await response.arrayBuffer()
+ }
+ const url=portable?URL.createObjectURL(new Blob([portable.worker],{type:'text/javascript'})):new URL('worker.js',base);
+ let worker,timer;
+ try {
+  worker=new Worker(url,portable?{}:{type:'module'});
+  return await new Promise((resolve,reject)=>{
+   timer=setTimeout(()=>reject(Error('Preview rendering timed out.')),90000);
+   worker.onerror=()=>reject(Error('The preview engine could not start.'));
+   worker.onmessage=({data})=>{
+    if(data.error)reject(Error(data.error));
+    else if(data.bytes)resolve(new Blob([data.bytes],{type:'audio/wav'}));
+    else bankProgress(data.value)
+   };
+   worker.postMessage({wasm,image,slot:slot-1},[wasm])
+  })
+ }finally{
+  clearTimeout(timer);
+  worker?.terminate();
+  if(portable)URL.revokeObjectURL(url)
+ }
+}
+
+async function saveSlotWithPreview(slot,name,replace) {
+ let previewError;
+ await transfer(async()=>{
+  const status=$('#body p');
+  status.textContent='Reading saved FM-1 project…';
+  const image=await deviceProtocol(readSlots);
+  projectImage(image,slot);
+  let audio;
+  try {
+   status.textContent='Reading the sample bank for the preview…';
+   const bank=await L.readBank(hw.link,bankProgress);
+   status.textContent='Rendering preview…';
+   bankProgress(0);
+   audio=await renderProjectPreview(PB.join(image,[{tag:'LSMP',data:bank||emptyImage()}]),slot)
+  }catch(error){previewError=error.message}
+  await storeSlot(image,slot,name,{audio,replace})
+ },fmProjects);
+ tell(previewError?'Project saved. Preview unavailable. '+previewError:'Saved '+name+' with preview')
+}
+
+async function playSlotPreview(copy,button) {
+ const stop=fmPreviewId===copy.id;
+ stopPreview();
+ if(stop)return;
+ const buffer=await ctx.decodeAudioData(await copy.audio.arrayBuffer());
+ if(!button.isConnected||modal!=='fmProjects')return;
+ stopPreview();
+ const source=ctx.createBufferSource();
+ source.buffer=buffer;
+ source.connect(ctx.destination);
+ source.onended=()=>{if(preview===source){preview=null;stopPreview()}};
+ fmPreviewId=copy.id;
+ button.textContent='■ Stop';
+ preview=source;
+ source.start()
+}
+
+async function storeSlot(image,slot,name,{automatic=false,metadata,audio,replace}={}) {
+ const bytes=projectImage(image,slot);
+ const tempo=projectSlots(bytes)[0].said;
+ const record={kind:'fmProject',name,slot,tempo,bytes,automatic,at:Date.now(),metadata,audio};
+ if(replace)record.id=replace;
+ const id=await db.put('images',record);
+ if(!sameBytes((await db.get('images',id))?.bytes,bytes))throw Error('Could not verify the saved project.');
+}
+
+async function readSlots(link) {
+ const {image,flags}=await PB.backup(link);
+ const parsed=PB.parse(image);
+ if((flags|parsed.flags)&1)throw Error('Stop playback and save on the FM-1 first.');
+ if(parsed.left)throw Error('The FM-1 could not read all slots.');
+ return image
+}
+
+async function loadSlot(copy,slot) {
+ const image=projectImage(copy.bytes,copy.slot,slot);
+ if(!confirm(`Replace only FM-1 slot ${slot} with “${copy.name}”? Save any open edits on the FM-1 first. If slot ${slot} is occupied, a copy will be saved here first.`))return;
+ await transfer(()=>deviceProtocol(async link=>{
+  const before=await readSlots(link);
+  if(projectSlots(before).some(p=>p.k+1===slot)){
+   await storeSlot(before,slot,'Slot '+slot+' before '+copy.name,{automatic:true})
+  }
+  const status=$('#body p');
+  status.setAttribute('role','status');
+  status.textContent='Sending to slot '+slot+'…';
+  const rc=await PB.restore(link,image,(action,p)=>{
+   if(action==='ask')status.textContent='Slot '+slot+' · Press SEL on the FM-1 to confirm or HOME to cancel.';
+   else bankProgress(p/100)
+  });
+  if(rc===4)throw Error('Check firmware support for single-project restore.');
+  if(rc)throw Error(PB.ERRORS[rc]||'Restore failed '+rc);
+ }),fmProjects);
+ subscribe();
+ tell('Loaded · Select slot '+slot+' on the FM-1 to play')
+}
+
+async function importSlots(file) {
+ if(file.size>2e6)throw Error('Choose a standard FM-1 .loom8 file.');
+ const {image,sections}=PB.split(new Uint8Array(await file.arrayBuffer()));
+ if(sections.some(x=>x.tag==='LTAB'))throw Error('Choose a standard FM-1 project.');
+ const slots=projectSlots(image);
+ if(!slots.length)throw Error('No projects in this file.');
+ const select=slot=>nameProject('Import slot '+slot,file.name.replace(/\.loom8$/i,''),async name=>{
+  const metadata=sections.find(x=>x.tag==='LPRJ')?.data;
+  await storeSlot(image,slot,name,{metadata:metadata?.slice()});
+  await fmProjects()
+ });
+ if(slots.length===1)return select(slots[0].k+1);
+ open('Import one project',`<div class="stack">${slots.map(p=>`<button data-slot="${p.k+1}">Slot ${p.k+1} · ${esc(p.said)}</button>`).join('')}</div>
+ ${btn('fmProjects','Cancel')}`,'fmImport');
+ for(const el of body.querySelectorAll('[data-slot]'))el.onclick=()=>select(+el.dataset.slot)
+}
+
+async function manageSlot(action,id,target,button) {
+ const copy=await db.get('images',id);
+ if(copy?.kind!=='fmProject')throw Error('Reopen Projects to refresh your library.');
+ switch(action){
+  case 'fmPreview':return playSlotPreview(copy,button);
+  case 'fmAudio':return download(copy.name+' preview.wav',copy.audio,'audio/wav');
+  case 'fmUpdate':
+   stopPreview();
+   if(!hw.link)await connect();
+   if(!hw.link)return;
+   open('Update '+copy.name,`<div class="panel stack">
+    <p>Stop and save on the FM-1. Choose the source slot to refresh this copy and its preview.</p>
+    <div class="row">${slotButtons('fmRefresh:'+id)}</div></div>${btn('fmProjects','Cancel')}`,'fmRefresh');
+   break;
+  case 'fmRefresh':return saveSlotWithPreview(target,copy.name,id);
+  case 'fmLoad':
+   stopPreview();
+   if(!hw.link)await connect();
+   if(!hw.link)return;
+   open('Load to FM-1',`<div class="panel stack fmCopy"><h3>${esc(copy.name)}</h3>
+    <p>Choose the slot to replace. The other two slots, presets and samples stay as they are.</p>
+    <div class="row">${slotButtons('fmTarget:'+id)}</div></div>${btn('fmProjects','Cancel')}`,'fmTarget');
+   break;
+  case 'fmTarget':return loadSlot(copy,target);
+  case 'fmRename':return nameProject('Rename project',copy.name,async name=>{
+   await db.put('images',{...copy,name,automatic:false});
+   await fmProjects()
+  });
+  case 'fmDelete':
+   if(confirm('Delete “'+copy.name+'” from this browser?')){
+    await db.del('images',id);
+    await fmProjects()
+   }
+   break;
+  case 'fmExport':{
+   const data=copy.metadata??new TextEncoder().encode(JSON.stringify({from:copy.slot,samples:[]}));
+   download(copy.name+'.loom8',PB.join(projectImage(copy.bytes,copy.slot),[{tag:'LPRJ',data}]));
+   break
+  }
+ }
+}
+
 async function projects(){
  await flush();
  const all=await db.all('projects'),versions=(await db.all('versions')).reverse().filter(v=>v.owner===projectId);
- open('Projects',`<div class="panel">${textField('title','Project',s.title)}${textField('memo','Notes',s.memo)}
+ open('Projects',`${projectTabs(false)}<div class="panel">${textField('title','Project',s.title)}${textField('memo','Notes',s.memo)}
  ${field('Preview',choose('preview',[[0,'Choose take'],...takes.map(t=>[t.id,t.name])],s.preview||0))}
  <div class="row">${btn('newProject','New','primary')}${btn('duplicate','Duplicate')}${btn('checkpoint','Save version')}</div></div>
- <div class="row">${btn('deviceFiles','FM-1 backup','grow')}${btn('exportSession','Export')}${btn('restoreSession','Import')}</div>
+ <div class="row">${btn('exportSession','Export session','grow')}${btn('restoreSession','Import session','grow')}</div>
  <h3>On this device</h3>${all.reverse().map(x=>projectRow(x)).join('')}
  <h3>Versions · Open as copy</h3>${versions.map(x=>projectRow(x,true)).join('')||'<p>Save a version before trying a new arrangement.</p>'}
  <p>Changes save in this browser. Export before clearing website data. Undo affects the app only.</p>`,'projects')
@@ -1689,7 +1936,7 @@ function statusLine(){
 // The device requires its own confirmation for a settings restore.
 async function deviceFiles(){
  const copies=(await db.all('images')).filter(x=>x.safety).reverse();
- open('FM-1 backup',`<p>Save and stop the FM-1 first. Backups contain all project slots, presets and the sample bank of a standard FM-1.</p>
+ open('Full backup',`${btn('fmProjects','‹ FM-1 projects')}<p>Save and stop the FM-1 first. Backups contain all project slots, presets and the sample bank of a standard FM-1.</p>
  ${btn('captureDevice','Back up and attach','primary')} ${btn('attachDevice','Attach .loom8')}
  ${s.image?`<h3>Attached to ${esc(s.title)}</h3>${btn('saveDevice','Download .loom8')} ${btn('restoreDevice','Restore projects & presets')} ${btn('restoreSamples','Restore bank')}`:''}
  ${copies.length?'<h3>Pre-restore copies</h3>'+copies.map(x=>btn('safety:'+x.id,new Date(x.at).toLocaleString())).join(' '):''}
@@ -1732,7 +1979,7 @@ async function restoreDevice(bytes){
   const rc=await deviceProtocol(link=>PB.restore(link,image,(action,p)=>action==='ask'?tell('Confirm on FM-1'):bankProgress(p/100)));
   if(rc)throw Error(PB.ERRORS[rc]||'Restore failed '+rc);
   hw.readOk=false;tell('Check RESTORED on FM-1 and restart it.')
- })
+ },deviceFiles)
 }
 let activeLoops=new Set(),sceneEditIndex=0,arrPage='Steps',localStep=0,tick=-1,lastStep=0,live=false,queued=null,planMode='',linkedScene=-1,anticipated=-1,fxLatch=null;
 const patterns=()=>nums(0,15,n=>'Pattern '+(n+1));
@@ -2248,7 +2495,18 @@ async function studioAction(a,b,c,i,el){
  if(['addPart','delPart','upPart','delChain','snapshot','clearMix'].includes(a))stopPlan();
  switch(a){
   case 'deviceEdit':await showEditor(i===8?8:null);break;
-  case 'projects':await projects();break;
+  case 'projects':if(hw.link)await fmProjects();else await projects();break;
+  case 'studioProjects':await projects();break;
+  case 'fmProjects':await fmProjects();break;
+  case 'fmConnect':if(!hw.link)await connect();await fmProjects();break;
+  case 'fmSave':
+   stopPreview();
+   nameProject('Save slot '+i,'',name=>saveSlotWithPreview(i,name));
+   break;
+  case 'fmImport':pick('.loom8',false,importSlots);break;
+  case 'fmLoad':case 'fmTarget':case 'fmRename':case 'fmDelete':case 'fmExport':
+  case 'fmPreview':case 'fmAudio':case 'fmUpdate':case 'fmRefresh':
+   await manageSlot(a,i,+c,el);break;
   case 'previewProject':{
    const data=await db.get(c,i),clip=data.clips.find(t=>t.id===data.state.preview);
    if(clip)listen((await hydrate([clip]))[0]);break
@@ -2256,7 +2514,7 @@ async function studioAction(a,b,c,i,el){
   case 'newProject':case 'duplicate':{
    const next=a==='newProject'?{state:model.extend(defaults()),clips:[]}:snapshot();
    if(a==='duplicate')next.state.title+=' copy';
-   await switchProject(next);if(a==='newProject')await starter();await projects();break
+   await switchProject(next);if(a==='newProject'&&window.travelSounds)await starter();await projects();break
   }
   case 'checkpoint':await db.put('versions',{...snapshot(),owner:projectId,at:Date.now()});await projects();break;
   case 'version':case 'openProject':{
@@ -2265,7 +2523,7 @@ async function studioAction(a,b,c,i,el){
    await switchProject(v);break
   }
   case 'deviceFiles':await deviceFiles();break;
-  case 'captureDevice':await transfer(async()=>attachDevice(await captureDevice()));await deviceFiles();break;
+  case 'captureDevice':await transfer(async()=>attachDevice(await captureDevice()),deviceFiles);break;
   case 'attachDevice':pick('.loom8',false,async f=>{await attachDevice(new Uint8Array(await f.arrayBuffer()));await deviceFiles()});break;
   case 'safety':download('Before-'+i+'.loom8',(await db.get('images',i)).bytes);break;
   case 'saveDevice':case 'restoreDevice':case 'restoreSamples':{
