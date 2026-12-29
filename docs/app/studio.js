@@ -1615,7 +1615,7 @@ async function saveOfflineSamples(button){
 }
 function midiwebOffline(){
  const packs=[...new Set(catalog.map(sample=>sample.pack))].sort();
- open('Offline HTML for MIDIWeb',`<p>Open the downloaded HTML in MIDIWeb and reopen it later from Saved Pages. Export your Studio session or FM-1 projects separately.</p>
+ open('Offline HTML for MIDIWeb',`<p>Keep the HTML in Files and open it in MIDIWeb from there, including offline. Export your Studio session or FM-1 projects separately.</p>
  <div class="panel stack">
  <label><input type="radio" name="offlineLibrary" value="empty" checked> App only</label><br>
  <label><input type="radio" name="offlineLibrary" value="collection"> 400-sound collection</label><br>
@@ -1658,7 +1658,7 @@ async function exportMidiwebOffline(button){
   await Promise.all(Array.from({length:3},includeSamples));
   const library=('window.travelCatalog='+JSON.stringify(clips)+';window.travelSounds='+JSON.stringify(sounds)+';').replaceAll('<','\\u003c');
   download('LOOM-8-Offline.html',new Blob([template.slice(0,offset),library,template.slice(offset+marker.length)],{type:'text/html'}),'text/html');
-  status.textContent='Open LOOM-8-Offline.html in MIDIWeb. Look under Saved Pages for the offline copy.'
+  status.textContent='Open LOOM-8-Offline.html from Downloads in Files with MIDIWeb.'
  }catch(error){status.textContent=error.message}
  finally{button.disabled=false}
 }
