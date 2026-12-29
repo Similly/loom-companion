@@ -23,15 +23,6 @@ def module(name, source, exports):
 def exported(path):
     return ",".join(re.findall(r"^export (?:async )?(?:class|const|function) (\w+)", read(path), re.M))
 
-catalog = json.loads(read("samples/index.json"))
-catalog = [t for t in catalog if t.get("travel")]
-assert len(catalog)==400
-sounds = {}
-for clip in catalog:
-    raw = (app / "samples" / (clip["id"]+".wav")).read_bytes()
-    assert len(raw) >= clip["frames"]*2+44
-    sounds[clip["id"]] = base64.b64encode(raw).decode("ascii")
-
 preview_worker = "\n".join([
     module("{sendBank,BANK_HDR}", inline("lib/fm1ports.js") + "\n" + inline("lib/loom_samples.js"), "sendBank,BANK_HDR"),
     inline("preview/render.js"),
@@ -41,8 +32,8 @@ preview_wasm = base64.b64encode((app / "preview/app.wasm").read_bytes()).decode(
 
 source = "\n".join([
     "window.travelPreview="+json.dumps({"worker":preview_worker,"wasm":preview_wasm})+";",
-    "window.travelCatalog="+json.dumps(catalog)+";",
-    "window.travelSounds="+json.dumps(sounds)+";",
+    "/* LOOM_OFFLINE_LIBRARY */",
+    "window.travelCatalog??=[];window.travelSounds??={};",
     "window.travelEngine=URL.createObjectURL(new Blob(["+json.dumps(read("engine.js"))+"],{type:'text/javascript'}));",
     module("dsp", inline("lib/dsp.js"), exported("lib/dsp.js")),
     module("{PB,projectSlots,projectImage}", inline("lib/backup.js"), exported("lib/backup.js")),
@@ -64,5 +55,5 @@ html = read("index.html")
 html = re.sub(r'<link rel="manifest".*?\n', '', html)
 html = html.replace('<link rel="stylesheet" href="style.css">','<style>'+read("style.css")+'</style>')
 html = html.replace('<script type="module" src="studio.js"></script>','<script type="module">\n'+source+'\n</script>')
-html = html.replace("LOOM-8 · Studio","LOOM-8 · Travel")
-(app/"travel.html").write_text(html)
+html = html.replace("LOOM-8 · Studio", "LOOM-8 · Offline")
+(app/"offline-template.html").write_text(html)

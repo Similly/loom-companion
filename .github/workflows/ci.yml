@@ -17,8 +17,8 @@ jobs:
       - name: Web Studio and portable build
         run: |
           node --test web/studio/*.test.mjs
-          python3 scripts/build_travel.py
-          git diff --exit-code --quiet -- docs/app/travel.html
+          python3 scripts/build_offline.py
+          git diff --exit-code --quiet -- docs/app/offline-template.html
       - name: Upstream files at the pinned commit
         run: web/tools/fetch-upstream.sh
       - name: Test

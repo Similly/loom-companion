@@ -2,7 +2,7 @@
 
 ## Web Studio
 
-Der aktuelle Web-Companion liegt in [docs/app](docs/app/index.html). Die [Travel Edition](docs/app/travel.html) enthält die gleiche App mit 400 ausgewählten Sounds in einer Datei. Die ältere Web-App unter `web/` bleibt separat.
+Der aktuelle Web-Companion liegt in [docs/app](docs/app/index.html). Für MIDIWeb kannst du eine eigenständige Offline-HTML aus dem Studio exportieren. Die ältere Web-App unter `web/` bleibt separat.
 
 - **Play** folgt dem FM-1 oder spielt App-Samples. Unter **Progression** kannst du Akkorde und Bassnoten bearbeiten und mit dem Transport spielen.
 - **Sample** nimmt auf, schneidet und passt Sounds ans Projekt an. **Library** öffnet die Soundsammlung, **Mine** zeigt eigene Takes und ihre Pad-Zuordnung. Ziehe an der Wellenform zum Kürzen oder spiele in **Chop** die Slices vor dem Laden an.

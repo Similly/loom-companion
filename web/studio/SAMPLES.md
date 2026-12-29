@@ -14,6 +14,6 @@ Edits include mono conversion, resampling, trimming, splitting, fades and gain a
 
 Keep published ids stable because sessions and the offline cache reference them. Use a new id for replacement audio. Check the source, recording rights and redistribution terms before adding any sample. Exclude generated material, song excerpts and packs restricted to use in finished productions.
 
-The voices flag groups 309 voice clips and 91 beatbox hits. The travel flag independently selects 400 sounds across 27 packs. The service worker saves 150 essentials. Discover can cache further packs. Multiple packs may reference the same offline files.
+The voices flag groups 309 voice clips and 91 beatbox hits. The travel flag independently selects 400 sounds across 27 packs. Users can download the 400-sound collection or individual packs. An offline HTML export can embed the same selections. Multiple packs may reference the same offline files.
 
-Run `node --test web/studio/library.test.mjs` to check the catalog, WAVs, transformations and ZIP exchange. Rebuild the portable page with `python3 scripts/build_travel.py` after changing web modules or assets. Bump the service worker shell version when deploying new files.
+Run `node --test web/studio/library.test.mjs` to check the catalog, WAVs, transformations and ZIP exchange. Rebuild the portable page with `python3 scripts/build_offline.py` after changing web modules or assets. Bump the service worker shell version when deploying new files.

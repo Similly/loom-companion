@@ -507,7 +507,7 @@ export function crates(api){
    case 'gain':case 'kitPitch':if(k==='kitPitch')kitPitch[kitIndex]=+v;await hit(kitIndex);break
   }
  }));
- return {browser,show,audition,use,reset,exit,refreshCache,cachePack,exportPack,importZip,labView,menu,
+ return {browser,show,audition,use,reset,exit,refreshCache,cachePack,data,exportPack,importZip,labView,menu,
   open:()=>{switchTab('Browse');refreshCache()},
   async starter(){
    const first=['388431','388446','388428','388447'].map(id=>find('hit-'+id));

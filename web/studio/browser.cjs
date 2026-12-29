@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const fs=require('fs'),assert=require('assert/strict'),http=require('http');
-const travel=process.argv.includes('travel');
 const live=process.argv.includes('live');
 const server=http.createServer((req,res)=>{
  let file=req.url.split('?')[0];if(file.endsWith('/'))file+='index.html';
@@ -23,8 +22,8 @@ const server=http.createServer((req,res)=>{
  const wait=ms=>p.waitForTimeout(ms);
  const fn=fs.readFileSync('web/tests/fake-fm1.mjs','utf8').replace(/import .*;/,'').replaceAll('export ','');
  try{
- await p.goto((live?'https://similly.github.io/loom-companion/app/':'http://127.0.0.1:8921/app/')+(travel?'travel.html':''));
- if(!travel&&!live){
+ await p.goto((live?'https://similly.github.io/loom-companion/app/':'http://127.0.0.1:8921/app/'));
+ if(!live){
   await p.waitForFunction(()=>navigator.serviceWorker.controller);
   await click('more');
   await p.locator('#cacheStatus').filter({hasText:'App ready to open offline'}).waitFor();
@@ -47,7 +46,7 @@ const server=http.createServer((req,res)=>{
   const a=fake.access;Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>a});
   window.input=a.inputs.get('i3');window.sent=[];const o=a.outputs.get('o3'),send=o.send.bind(o);o.send=d=>{window.sent.push(d);if(d[1]!==80&&d[0]===240)send(d)};
  },fn);
- if(travel)await p.context().setOffline(true);await shot('play');
+ await shot('play');
  // Simulate an iPhone web view that returns zero CSS safe-area insets.
  await p.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone'}));
  for(const [width,height] of [[375,812],[390,844],[430,932]]){
@@ -305,7 +304,19 @@ const server=http.createServer((req,res)=>{
  await p.evaluate(()=>input.deliver([252]));if(!await p.locator('dialog').isVisible())await click('connect');
  await click('readBank');await click('bankSelect');await p.locator('[data-do^="stage:"]').last().click();await click('write');await p.locator('[data-do="bankTake:0"]').waitFor();assert.equal(await p.evaluate(()=>fake.fm1.count()),1);
  await click('close');await click('more');
- if(!travel&&!live){
+ if(!live){
+  await click('midiwebOffline');
+  const [offlineFile]=await Promise.all([p.waitForEvent('download'),click('exportMidiwebOffline')]);
+  const html=fs.readFileSync(await offlineFile.path(),'utf8');
+  assert.match(html,/window.travelCatalog=\[\];window.travelSounds=\{\}/);
+  const local=await b.newPage();
+  await local.route('**/*',route=>route.request().isNavigationRequest()
+   ?route.fulfill({contentType:'text/html',body:html}):route.abort());
+  await local.goto('https://localhost/offline.html');
+  await local.locator('[data-do=more]').click();
+  await local.locator('#cacheStatus').filter({hasText:'0 embedded sounds'}).waitFor();
+  await local.close();
+  await click('close');await click('more');
   await click('offlineSamples');
   await p.locator('#offlineSampleStatus').filter({hasText:'400 sounds available offline'}).waitFor({timeout:100000});
   const catalog=await p.evaluate(async()=>await (await fetch('./samples/index.json')).json());
@@ -319,7 +330,7 @@ const server=http.createServer((req,res)=>{
   assert.deepEqual(await cached(),catalog.filter(item=>item.travel||item.pack===pack).map(item=>item.id).sort());
  }else await click('close');
  await p.context().setOffline(true);
- if(!travel)await p.reload();else await click('tab:1');
+ await p.reload();
  await click('samples');await click('sample:817609-1');
  await p.locator('[data-do="use:chop"]').waitFor();console.log('offline OK');
  assert.equal(errors.length,0);

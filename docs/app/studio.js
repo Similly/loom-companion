@@ -1283,7 +1283,7 @@ function more(){
  ${field('Landscape camera',choose('camera',cameraModes,cameraMode,'Landscape camera'))}
  <div class="panel stack"><h3>On this device</h3><p id="cacheStatus">${esc(cacheStatus)}</p>${window.travelSounds?'':btn('offlineSamples','Save 400 sounds offline','mint')+`<p id="offlineSampleStatus" role="status">${esc(offlineSampleStatus)}</p>`}
  <p>Open in MIDIWeb Browser on iPhone for USB MIDI. Choose Open Site as App for full screen. Test in airplane mode before traveling.</p>
- ${window.travelSounds?'':'<a href="./travel.html">Travel backup for MIDIWeb ↗</a>'}
+ ${window.travelSounds?'':btn('midiwebOffline','Export offline HTML for MIDIWeb')}
  </div>
  <div class="panel stack">${btn('takes','Takes')} ${btn('sources','Recording')} ${btn('panic','Stop all')}
  <p>${node?.fallback?'Stereo compatibility engine':'Web Audio'} · ${ctx?.sampleRate||'—'} Hz · ${stream?'Input active':'Input off'}</p></div>
@@ -1582,12 +1582,14 @@ document.addEventListener('click',safe(async e=>{
   case 'exportSession':await exportSession();break;
   case 'restoreSession':pick('.loomweb',false,restoreSession);break;
   case 'offlineSamples':await saveOfflineSamples(el);break;
+  case 'midiwebOffline':midiwebOffline();break;
+  case 'exportMidiwebOffline':await exportMidiwebOffline(el);break;
   default:if(modal==='edit'&&a!=='bankAdd')await editAction(a,b);else if(a==='bankAdd')await editAction(a,b);else await bankAction(a,i)
  }
 }));
 function cacheMessage(msg){cacheStatus=msg;if($('#cacheStatus'))$('#cacheStatus').textContent=msg}
 async function offline(){
- if(window.travelSounds){cacheMessage('Travel backup · 400 embedded sounds. Use Make Available Offline in MIDIWeb Browser.');return}
+ if(window.travelSounds){cacheMessage('Offline HTML · '+Object.keys(window.travelSounds).length+' embedded sounds.');return}
  if(!navigator.serviceWorker){cacheMessage('This browser does not support offline app startup.');return}
  const registration=await navigator.serviceWorker.register('./sw.js');
  registration.update().catch(()=>{});
@@ -1611,6 +1613,55 @@ async function saveOfflineSamples(button){
  }catch(error){report(error.message)}
  finally{button.disabled=false}
 }
+function midiwebOffline(){
+ const packs=[...new Set(catalog.map(sample=>sample.pack))].sort();
+ open('Offline HTML for MIDIWeb',`<p>Open the downloaded HTML in MIDIWeb and reopen it later from Saved Pages. Export your Studio session or FM-1 projects separately.</p>
+ <div class="panel stack">
+ <label><input type="radio" name="offlineLibrary" value="empty" checked> App only</label><br>
+ <label><input type="radio" name="offlineLibrary" value="collection"> 400-sound collection</label><br>
+ <label><input type="radio" name="offlineLibrary" value="packs"> Selected packs</label>
+ <details><summary>Choose packs</summary>${packs.map(pack=>`<label class="field"><span>${esc(pack)}</span><input type="checkbox" name="offlinePack" value="${esc(pack)}"></label>`).join('')}</details>
+ </div>
+ ${btn('exportMidiwebOffline','Download HTML','mint')}<p id="offlineExportStatus" role="status"></p>`,'midiwebOffline')
+}
+
+async function exportMidiwebOffline(button){
+ const status=$('#offlineExportStatus');
+ const mode=body.querySelector('[name="offlineLibrary"]:checked').value;
+ const packs=new Set([...body.querySelectorAll('[name="offlinePack"]:checked')].map(input=>input.value));
+ const clips=mode==='empty'?[]:catalog.filter(clip=>mode==='collection'?clip.travel:packs.has(clip.pack));
+ if(mode!=='empty'&&!clips.length){status.textContent='Choose at least one available pack.';return}
+ button.disabled=true;
+ try{
+  status.textContent='Preparing offline app…';
+  const response=await fetch('./offline-template.html');
+  if(!response.ok)throw Error('Open Web Studio online to download the app.');
+  const template=await response.text();
+  const marker='/* LOOM_'+'OFFLINE_LIBRARY */';
+  const offset=template.indexOf(marker);
+  if(offset<0)throw Error('Offline app unavailable. Reload Web Studio and try again.');
+  const sounds={};
+  let next=0,finished=0;
+  async function includeSamples(){
+   while(next<clips.length){
+    const clip=clips[next++];
+    const wav=await soundsUI.data(clip);
+    sounds[clip.id]=await new Promise((resolve,reject)=>{
+     const reader=new FileReader();
+     reader.onload=()=>resolve(reader.result.split(',')[1]);
+     reader.onerror=()=>reject(reader.error);
+     reader.readAsDataURL(new Blob([wav],{type:'audio/wav'}))
+    });
+    status.textContent='Preparing sounds · '+(++finished)+' / '+clips.length
+   }
+  }
+  await Promise.all(Array.from({length:3},includeSamples));
+  const library=('window.travelCatalog='+JSON.stringify(clips)+';window.travelSounds='+JSON.stringify(sounds)+';').replaceAll('<','\\u003c');
+  download('LOOM-8-Offline.html',new Blob([template.slice(0,offset),library,template.slice(offset+marker.length)],{type:'text/html'}),'text/html');
+  status.textContent='Open LOOM-8-Offline.html in MIDIWeb. Look under Saved Pages for the offline copy.'
+ }catch(error){status.textContent=error.message}
+ finally{button.disabled=false}
+}
 async function init(){
  offline().catch(()=>cacheMessage('Offline app unavailable. Try again online.'));
 
@@ -1624,8 +1675,7 @@ async function init(){
  else{takes=(await db.all('takes')).reverse();if(stored)s=model.extend({...defaults(),...JSON.parse(stored)});projectId=await db.put('projects',snapshot());localStorage.setItem('loom-current',projectId)}
  s.target=0;s.layer=false;s.layout='Auto';
  catalog=await catalogReady;
- if(!catalog.length)tell('Sample catalog unavailable. Local projects still work. Open Samples to retry.');
- else if(window.travelSounds&&!current&&!stored&&!takes.length)await starter();
+ if(!catalog.length&&!window.travelSounds)tell('Sample catalog unavailable. Local projects still work. Open Samples to retry.');
  for(let i=0;i<64;i++)if(s.pads[i].take!=null&&!take(i))s.pads[i]=fresh();
  if(!current&&!stored&&takes.length&&!s.pads.some(p=>p.take))takes.slice(0,16).forEach((t,i)=>assign(t,i));
  baseline=snapshot();save();render();
@@ -2514,7 +2564,7 @@ async function studioAction(a,b,c,i,el){
   case 'newProject':case 'duplicate':{
    const next=a==='newProject'?{state:model.extend(defaults()),clips:[]}:snapshot();
    if(a==='duplicate')next.state.title+=' copy';
-   await switchProject(next);if(a==='newProject'&&window.travelSounds)await starter();await projects();break
+   await switchProject(next);await projects();break
   }
   case 'checkpoint':await db.put('versions',{...snapshot(),owner:projectId,at:Date.now()});await projects();break;
   case 'version':case 'openProject':{
