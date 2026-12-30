@@ -31,6 +31,12 @@ h2,h3,p{margin:0}h3{font-size:17px}p,small,.hint{color:var(--dim)}p{font-size:14
 .panel{padding:12px;background:var(--panel);border-radius:17px}
 #transport{padding:10px;gap:8px;flex-wrap:wrap}
 #transport .tempo{font: bold 20px/1.1 ui-monospace,monospace;background:none;text-align:left;padding:0}
+#transport .midi-settings,.playBar [data-do=options],[data-crate=settings]{
+ display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;
+ white-space:nowrap;font-size:13px;padding-inline:8px
+}
+#transport .midi-settings{color:var(--o);letter-spacing:.04em}
+.controlIcon{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 small{display:block;font-weight:500;letter-spacing:0}
 .dots{display:flex;width:100%;gap:3px}.dots span{height:5px;flex:1;border-radius:4px;background:var(--in)}.dots span:nth-child(4n+1){background:#8888}
 .dots span.lit,.on,.primary{background:#ff8045;color:#181411}
@@ -2328,6 +2334,10 @@ return {match,nearest,difference,prepare,stretch,effects,flip,layer,fingerprint,
 const {crates}=(()=>{
 // SPDX-License-Identifier: MPL-2.0
 
+const headphonesIcon = `<svg class="controlIcon" viewBox="0 0 24 24" aria-hidden="true">
+ <path d="M3 16v-4a9 9 0 0 1 18 0v4M3 14h5v7H6a3 3 0 0 1-3-3zM21 14h-5v7h2a3 3 0 0 0 3-3z"/>
+</svg>`;
+
 function crates(api){
  const {root,esc,btn,choose,open,stop,listen,tell,safe,create,save,change,assign,free,label,download,pick}=api;
  const $=q=>root.querySelector(q);
@@ -2461,7 +2471,7 @@ function crates(api){
   const context=tab==='For You'?row('<b>'+read().names[read().key]+' · '+read().tempo+' BPM</b>',select('mode',['Exact','Compatible','Creative'],f.mode))+'<small>Heuristic from tempo and root. ≈ marks pitch estimates. Check by ear.</small>':'';
   view('Samples · '+items.length,nav()+
    (kitPick?row('<b>Choose pad '+(kitIndex+1)+'</b>',button('tab:Kits','Cancel')):'')+
-   row('<input class="grow" type="search" placeholder="Search sounds" aria-label="Sound, voice, tag or BPM" value="'+esc(f.q)+'" id="search">',button('filters',expanded?'Less':'Filters',expanded?'mint':''),button('settings','☷ Preview',settings?'mint':''))+
+   row('<input class="grow" type="search" placeholder="Search sounds" aria-label="Sound, voice, tag or BPM" value="'+esc(f.q)+'" id="search">',button('filters',expanded?'Less':'Filters',expanded?'mint':''),`<button data-crate="settings" aria-expanded="${settings}" class="${settings?'mint':''}">${headphonesIcon}Preview ${settings?'▴':'▾'}</button>`)+
    '<div class="strip categories">'+['Drums','Vocals','Bass','Loops'].map(v=>button('quick:'+v,v,(v==='Vocals'?(tab==='Vocals'||f.voices):v==='Loops'?f.type==='Loop':f.group===v)?'mint':'')).join('')+
    button('tab:For You','For You',tab==='For You'?'mint':'')+button('tab:Discover','Packs')+button('recent','Recent')+button('lucky','Lucky dip')+'</div>'+
    extra+context+(settings?'<div class="panel stack">'+row(btn('syncAudition',read().sync?'On beat ✓':'On beat',read().sync?'mint':''),button('loop','Loop',loop?'on':''),button('tempo','Auto tempo',autoTempo?'on':''),button('keyAuto','Auto key',autoKey?'on':''))+
@@ -4156,12 +4166,20 @@ function halt(pause=false){
  if(recording?.bars&&!recording.saving){recording=null;recordStatus()}
  post('stop',{pause});running=false;externalRun=false;waiting=false;lastPulse=0;if(!pause)clock=0;beatAt=0;transport()
 }
+const midiIcon = `<svg class="controlIcon" viewBox="0 0 24 24" aria-hidden="true">
+ <circle cx="12" cy="12" r="10"/>
+ <path d="M12 19v3M6 12h.2M8 8h.2M12 6h.2M16 8h.2M18 12h.2" stroke-width="2.6"/>
+</svg>`;
+const optionsIcon = `<svg class="controlIcon" viewBox="0 0 24 24" aria-hidden="true">
+ <path d="M2 7h3m6 0h11M2 17h11m6 0h3"/>
+ <circle cx="8" cy="7" r="3"/><circle cx="16" cy="17" r="3"/>
+</svg>`;
 function transport(){
  const fm=ext();
  $('#transport').innerHTML=`${btn('play',fm?(waiting?'One':running?'≈':'⛓'):running?'■':'▶','round '+(fm?'mint':'primary'),'aria-label="Transport"')}
  ${btn('timing',`<span id="tempo">${fm?bpm||'––':s.tempo}</span> <small style="display:inline">BPM</small><small>${fm?waiting?'Tap One':running?'FM-1 · synced':'PLAY on FM-1':running?'Internal · running':'Internal'}</small>`,'tempo grow')}
  ${btn('gate',['Loop off','Loop on','Next bar'][gate],gate===1?'mint':'')}
- ${btn('timing','☷','orange','aria-label="Timing and MIDI"')}
+ ${btn('timing',midiIcon+'MIDI','midi-settings','aria-label="MIDI and timing" aria-haspopup="dialog"')}
  <div class="dots">${list(16,()=>'<span></span>')}</div>`;
  updateLink()
 }
@@ -4526,9 +4544,9 @@ landscape.addEventListener('change',()=>{
  if(tab===0||tab===2){matrixFull=false;release();main.scrollTop=0;render()}
 });
 function play(){
- const t=track(),layoutName=layout(),title=!s.target?'iPhone · Samples':direct()?'FM-1 · COND':t?'T'+t.id+' · '+engines[t.engine]:'FM-1 · '+(s.target===16?'Active':'T'+s.target);
+ const t=track(),layoutName=layout(),title=!s.target?'Samples':direct()?'FM-1 · COND':t?'T'+t.id+' · '+engines[t.engine]:'FM-1 · '+(s.target===16?'Active':'T'+s.target);
  let html=`<div class="row playBar">${btn('instruments',title+' ⌄','orange grow')}${choose('layout',[['Auto','Auto · '+layoutName],'Pads','Chords','Keys'],s.layout)}
- ${btn('options','☷','orange','aria-label="Play options"')}${btn('full',focused()?(widePlay()?'Studio':'↙'):'⛶','',focused()?'aria-label="Show studio"':'aria-label="Full screen"')}</div>`;
+ ${btn('options',optionsIcon+'Options','orange','aria-label="Play options" aria-haspopup="dialog"')}${btn('full',focused()?(widePlay()?'Studio':'↙'):'⛶','',focused()?'aria-label="Show studio"':'aria-label="Full screen"')}</div>`;
  if(s.target&&!hw.link)html+=btn('connect','Connect FM-1','primary');
  if(s.target&&cond)html+=btn('cond',esc(condText()),'mint','id="harmony"');
  if(t?.engine===9)html+='<p>MIDI track · Choose a synth to hear the FM-1.</p>';

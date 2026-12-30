@@ -253,12 +253,20 @@ function halt(pause=false){
  if(recording?.bars&&!recording.saving){recording=null;recordStatus()}
  post('stop',{pause});running=false;externalRun=false;waiting=false;lastPulse=0;if(!pause)clock=0;beatAt=0;transport()
 }
+const midiIcon = `<svg class="controlIcon" viewBox="0 0 24 24" aria-hidden="true">
+ <circle cx="12" cy="12" r="10"/>
+ <path d="M12 19v3M6 12h.2M8 8h.2M12 6h.2M16 8h.2M18 12h.2" stroke-width="2.6"/>
+</svg>`;
+const optionsIcon = `<svg class="controlIcon" viewBox="0 0 24 24" aria-hidden="true">
+ <path d="M2 7h3m6 0h11M2 17h11m6 0h3"/>
+ <circle cx="8" cy="7" r="3"/><circle cx="16" cy="17" r="3"/>
+</svg>`;
 function transport(){
  const fm=ext();
  $('#transport').innerHTML=`${btn('play',fm?(waiting?'One':running?'≈':'⛓'):running?'■':'▶','round '+(fm?'mint':'primary'),'aria-label="Transport"')}
  ${btn('timing',`<span id="tempo">${fm?bpm||'––':s.tempo}</span> <small style="display:inline">BPM</small><small>${fm?waiting?'Tap One':running?'FM-1 · synced':'PLAY on FM-1':running?'Internal · running':'Internal'}</small>`,'tempo grow')}
  ${btn('gate',['Loop off','Loop on','Next bar'][gate],gate===1?'mint':'')}
- ${btn('timing','☷','orange','aria-label="Timing and MIDI"')}
+ ${btn('timing',midiIcon+'MIDI','midi-settings','aria-label="MIDI and timing" aria-haspopup="dialog"')}
  <div class="dots">${list(16,()=>'<span></span>')}</div>`;
  updateLink()
 }
@@ -623,9 +631,9 @@ landscape.addEventListener('change',()=>{
  if(tab===0||tab===2){matrixFull=false;release();main.scrollTop=0;render()}
 });
 function play(){
- const t=track(),layoutName=layout(),title=!s.target?'iPhone · Samples':direct()?'FM-1 · COND':t?'T'+t.id+' · '+engines[t.engine]:'FM-1 · '+(s.target===16?'Active':'T'+s.target);
+ const t=track(),layoutName=layout(),title=!s.target?'Samples':direct()?'FM-1 · COND':t?'T'+t.id+' · '+engines[t.engine]:'FM-1 · '+(s.target===16?'Active':'T'+s.target);
  let html=`<div class="row playBar">${btn('instruments',title+' ⌄','orange grow')}${choose('layout',[['Auto','Auto · '+layoutName],'Pads','Chords','Keys'],s.layout)}
- ${btn('options','☷','orange','aria-label="Play options"')}${btn('full',focused()?(widePlay()?'Studio':'↙'):'⛶','',focused()?'aria-label="Show studio"':'aria-label="Full screen"')}</div>`;
+ ${btn('options',optionsIcon+'Options','orange','aria-label="Play options" aria-haspopup="dialog"')}${btn('full',focused()?(widePlay()?'Studio':'↙'):'⛶','',focused()?'aria-label="Show studio"':'aria-label="Full screen"')}</div>`;
  if(s.target&&!hw.link)html+=btn('connect','Connect FM-1','primary');
  if(s.target&&cond)html+=btn('cond',esc(condText()),'mint','id="harmony"');
  if(t?.engine===9)html+='<p>MIDI track · Choose a synth to hear the FM-1.</p>';

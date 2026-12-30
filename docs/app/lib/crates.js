@@ -4,6 +4,10 @@ import * as dsp from './dsp.js';
 import * as L from './loom_samples.js';
 import * as model from './model.js';
 
+const headphonesIcon = `<svg class="controlIcon" viewBox="0 0 24 24" aria-hidden="true">
+ <path d="M3 16v-4a9 9 0 0 1 18 0v4M3 14h5v7H6a3 3 0 0 1-3-3zM21 14h-5v7h2a3 3 0 0 0 3-3z"/>
+</svg>`;
+
 export function crates(api){
  const {root,esc,btn,choose,open,stop,listen,tell,safe,create,save,change,assign,free,label,download,pick}=api;
  const $=q=>root.querySelector(q);
@@ -137,7 +141,7 @@ export function crates(api){
   const context=tab==='For You'?row('<b>'+read().names[read().key]+' · '+read().tempo+' BPM</b>',select('mode',['Exact','Compatible','Creative'],f.mode))+'<small>Heuristic from tempo and root. ≈ marks pitch estimates. Check by ear.</small>':'';
   view('Samples · '+items.length,nav()+
    (kitPick?row('<b>Choose pad '+(kitIndex+1)+'</b>',button('tab:Kits','Cancel')):'')+
-   row('<input class="grow" type="search" placeholder="Search sounds" aria-label="Sound, voice, tag or BPM" value="'+esc(f.q)+'" id="search">',button('filters',expanded?'Less':'Filters',expanded?'mint':''),button('settings','☷ Preview',settings?'mint':''))+
+   row('<input class="grow" type="search" placeholder="Search sounds" aria-label="Sound, voice, tag or BPM" value="'+esc(f.q)+'" id="search">',button('filters',expanded?'Less':'Filters',expanded?'mint':''),`<button data-crate="settings" aria-expanded="${settings}" class="${settings?'mint':''}">${headphonesIcon}Preview ${settings?'▴':'▾'}</button>`)+
    '<div class="strip categories">'+['Drums','Vocals','Bass','Loops'].map(v=>button('quick:'+v,v,(v==='Vocals'?(tab==='Vocals'||f.voices):v==='Loops'?f.type==='Loop':f.group===v)?'mint':'')).join('')+
    button('tab:For You','For You',tab==='For You'?'mint':'')+button('tab:Discover','Packs')+button('recent','Recent')+button('lucky','Lucky dip')+'</div>'+
    extra+context+(settings?'<div class="panel stack">'+row(btn('syncAudition',read().sync?'On beat ✓':'On beat',read().sync?'mint':''),button('loop','Loop',loop?'on':''),button('tempo','Auto tempo',autoTempo?'on':''),button('keyAuto','Auto key',autoKey?'on':''))+
