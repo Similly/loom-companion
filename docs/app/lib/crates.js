@@ -63,7 +63,14 @@ export function crates(api){
  async function data(t){
   if(window.travelSounds?.[t.id])return Uint8Array.from(atob(window.travelSounds[t.id]),c=>c.charCodeAt(0)).buffer;
   let r;
-  if(window.caches)try{r=await (await caches.open('loom-clips-v1')).match(url(t))}catch{}
+  if(window.caches)try{
+   const cache=await caches.open('loom-clips-v1'),key=url(t);
+   r=await cache.match(key);
+   // Offline packs saved before the GitHub Pages rename use the old path.
+   if(!r&&key.startsWith(location.origin+'/loom-studio/app/samples/')){
+    r=await cache.match(key.replace('/loom-studio/app/','/loom-companion/app/'))
+   }
+  }catch{}
   r??=await fetch(url(t));
   if(!r.ok)throw Error('Sample unavailable. Download this pack while online.');
   return r.arrayBuffer()

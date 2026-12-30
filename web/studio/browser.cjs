@@ -121,7 +121,7 @@ const server=http.createServer((req,res)=>{
   // Exercise migration of a pre-existing empty session in the remaining workflows.
   await p.addInitScript(()=>localStorage.setItem('loom-v1','{}'));
  }
- await p.goto((live?'https://similly.github.io/loom-companion/app/':'http://127.0.0.1:8921/app/'));
+ await p.goto((live?'https://similly.github.io/loom-studio/app/':'http://127.0.0.1:8921/app/'));
  if(!live){
   await p.waitForFunction(()=>navigator.serviceWorker.controller);
   await click('more');

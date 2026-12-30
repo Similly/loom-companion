@@ -11,7 +11,7 @@ import * as dsp from './lib/dsp.js';
 import {WaveView} from './lib/waveform.js';
 import {Bank,L} from './lib/fm1.js';
 
-const firmwareLink=()=>`<a href="${window.travelSounds?'https://similly.github.io/loom-companion/install/':'../install/'}" target="_blank" rel="noopener">Latest Companion firmware ↗</a>`;
+const firmwareLink=()=>`<a href="${window.travelSounds?'https://similly.github.io/loom-studio/install/':'../install/'}" target="_blank" rel="noopener">Latest Companion firmware ↗</a>`;
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)];
 const main=$('#main'),sheet=$('#sheet'),body=$('#body'),notice=$('#notice');
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -1585,7 +1585,7 @@ function more(){
  </div>
  <div class="panel stack">${btn('takes','Takes')} ${btn('sources','Recording')} ${btn('panic','Stop all')}
  <p>${node?.fallback?'Stereo compatibility engine':'Web Audio'} · ${ctx?.sampleRate||'—'} Hz · ${stream?'Input active':'Input off'}</p></div>
- <p><a href="./guide.html" target="_blank" rel="noopener">User guide ↗</a> · ${firmwareLink()} · <a href="https://github.com/Similly/loom-companion/tree/ios/docs/app" target="_blank" rel="noopener">Source · MPL 2.0</a></p>`,'more')
+ <p><a href="./guide.html" target="_blank" rel="noopener">User guide ↗</a> · ${firmwareLink()} · <a href="https://github.com/Similly/loom-studio/tree/ios/docs/app" target="_blank" rel="noopener">Source · MPL 2.0</a></p>`,'more')
 }
 
 // Momentary controls retain their original notes through layout and channel changes.
