@@ -493,3 +493,40 @@ body.full .jamDeck>small{display:none}
  body.full .jamDeck>small{display:block}
  .jamDeck button:not(.pad){font-size:12px}
 }
+
+/* Live set: keep scene cues and XY in place when switching banks. */
+.performDeck{height:100%;display:grid;grid-template-rows:auto minmax(112px,1fr) auto auto;gap:8px;--key:clamp(38px,6.6dvh,68px)}
+.performDeck>div{min-width:0}
+.performDeck .row{min-height:36px;font-size:13px;color:var(--dim);gap:4px}
+.performDeck .row button{min-height:36px;padding:5px 8px;font-size:13px;background:transparent}
+.performDeck .row button:is(.selected,.on){background:var(--in);color:var(--ink)}
+.performDeck .row button.on{color:var(--g)}
+.stageScenes .row b,.stageBank .row button:nth-child(3){margin-right:auto}
+.livePads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:5px 1px 0}
+.stageBank .livePads{grid-template-rows:repeat(2,var(--key))}
+.livePads button{display:grid;align-content:center;min-height:0;height:var(--key);font-size:clamp(11px,3.3vw,15px);padding:3px;overflow:hidden}
+.livePads small{display:block;color:inherit;font-size:10px}
+.livePads .playing,.livePads .on{background:var(--g);color:var(--bg)}
+.livePads .pending{outline:2px dashed var(--o);outline-offset:-3px}
+.livePads .muted{background:var(--o);color:var(--bg)}
+.livePads .chosen{box-shadow:inset 0 0 0 2px var(--o)}
+.livePads .fx.held{background:var(--o);color:var(--bg)}
+@media(prefers-reduced-motion:no-preference){
+ .livePads .pending{animation:waiting .55s infinite alternate}
+}
+.stageXY{display:grid;grid-template-rows:auto 1fr;gap:5px}
+.performDeck .xy{height:100%;position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:12px;overflow:hidden;font:600 12px ui-monospace,monospace}
+.performDeck .xy span{z-index:1;align-self:start;background:var(--panel);padding:3px;border-radius:4px}
+.performDeck .xy:after,.performDeck .xy:before{content:"";position:absolute;background:var(--g);opacity:.5}
+.performDeck .xy:before{height:100%;width:1px;left:var(--x);top:0}
+.performDeck .xy:after{width:100%;height:1px;left:0;top:var(--y)}
+@media(max-height:740px){
+ .performDeck{gap:3px;--key:40px}
+ .performDeck .row,.performDeck .row button{min-height:32px}
+}
+@media(min-width:660px) and (orientation:landscape){
+ .performDeck{grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr auto;column-gap:14px;--key:clamp(38px,11dvh,69px)}
+ .stageXY{grid-column:1;grid-row:1/4}
+ .stageBank .livePads{grid-template-rows:repeat(2,minmax(var(--key),1fr));height:calc(100% - 42px)}
+ .stageBank .livePads button{height:100%}
+}

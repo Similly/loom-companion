@@ -69,7 +69,7 @@ function close(){
  }
  if(busy||deviceEditor&&!deviceEditor.discard())return;
  soundsUI.exit();deviceEditor?.dispose();deviceEditor=null;
- if(modal==='progression'&&!progressOn)quietProgression();sheet.close();modal='';stopPreview();document.body.append(notice)}
+ if(modal==='progression'&&!progressOn)quietProgression();if(tab===3&&modal==='macros'){perfBank='Macros';perfPage=Math.floor(macroIndex/8);render()}sheet.close();modal='';stopPreview();document.body.append(notice)}
 sheet.oncancel=e=>{e.preventDefault();close()};
 function bounds(t,k){
  return k!=null&&t.cuts?.[k]!=null?[t.cuts[k],t.cuts[k+1]??t.end]:[t.start,t.end]
@@ -247,11 +247,11 @@ function recordStatus(){
 }
 function ext(){return !!hw.link&&s.follow}
 function halt(pause=false){
- stopProgression();stopMacros();anticipated=-1;post('cancelCue',{all:true});queued=queuedScene=null;
+ stopProgression();stopMacros();pendingDrop=null;anticipated=-1;post('cancelCue',{all:true});queued=queuedScene=null;
  if(live){live=false;save();for(const el of $$('[data-do="live"]')){el.textContent='● Pad REC';el.classList.remove('on')}}
  if(pendingPreview)stopPreview();
  if(recording?.bars&&!recording.saving){recording=null;recordStatus()}
- post('stop',{pause});running=false;externalRun=false;waiting=false;lastPulse=0;if(!pause)clock=0;beatAt=0;transport()
+ post('stop',{pause});running=false;externalRun=false;waiting=false;lastPulse=0;if(!pause)clock=0;beatAt=0;transport();updatePerformance()
 }
 const midiIcon = `<svg class="controlIcon" viewBox="0 0 24 24" aria-hidden="true">
  <circle cx="12" cy="12" r="10"/>
@@ -339,7 +339,7 @@ function release(keepProgression=false){
 }
 function disconnect(){
  usbEdit.cancel();clearInterval(readTimer);post('cancelCue');anticipated=-1;
- armed=false;mixValues={};linkedScene=-1;stopMacros();
+ resetSet();hardwareXY=false;armed=false;mixValues={};linkedScene=-1;
  release();s.target=0;s.layer=false;s.layout="Auto";if(ext())halt();hw.link?.close();hw.link=null;hw.readOk=false;
  if(access)access.onstatechange=null;
  if(!busy&&modal==='hardware')close();
@@ -368,7 +368,7 @@ function feedback(d){
   if(d[5]){
    anticipated=d[5]-1;queueCue({...sceneCue(anticipated),anticipated:true})
   }else if(anticipated>=0){
-   if(linkedScene!==anticipated){post('cancelCue');queued=null}
+   if(linkedScene!==anticipated){post('cancelCue');queued=queuedScene=null;pendingDrop=null;updatePerformance()}
    anticipated=-1
   }
   return
@@ -1082,21 +1082,124 @@ function mix(){
  ${btn('samples','Add samples')}`
 }
 const effects=['Filter','Tape Stop','Beat Repeat','Stutter','Vinyl','Lo-Fi','Delay','Reverb','Pitch Dive','Reverse'];
-let fx=0;
+let fx=0,perfBank='FX',perfPage=0,hardwareXY=false,point={x:.5,y:.8},pinned=false;
+const axisName=r=>(r.track===11?'Master':r.track>8?'FX '+(r.track-8):'T'+r.track)+' '+(params(r.track).find(([cc])=>cc===r.cc)?.[1]||'CC '+r.cc);
+const perfPages=()=>perfBank==='FX'?2:perfBank==='Macros'?Math.max(1,Math.ceil(s.macros.length/8)):1;
+function performancePads(){
+ const start=perfPage*8;
+ if(perfBank==='Macros')return s.macros.slice(start,start+8).map((m,j)=>
+  `<button class="macro ${activeMacros.has(start+j)?'on':''}" data-macro="${start+j}"><b class="ell">${esc(m.name)}</b><small>${m.mode}</small></button>`).join('')||btn('macros','+ Macro');
+ if(perfBank==='Mutes')return list(8,j=>btn('perfMute:'+(j+1),'T'+(j+1)+'<small>—</small>','','data-mute="'+(j+1)+'"'));
+ return s.performance.fx.slice(start,start+8).map(i=>
+  `<button class="fx" data-fx="${i}" style="--t:${colors[i%4]}">${effects[i]}</button>`).join('')
+}
 function perform(){
- return `<div class="row">${btn('macros','Macros','mint grow')}${btn('launcher','Scenes','grow')}${btn('latch',pinIcon+(fxLatch?'Release FX':'Latch FX'),fxLatch?'on':'')}</div>${macroPads()}<div class="row"><h3>App mix</h3><span id="recTime"></span>${btn('resample','Resample','orange')}</div>
- <div class="xy"><b id="fxName">${effects[fx]}</b></div><div class="hint">X · Intensity &nbsp;&nbsp; Y · Mix</div>
- <div class="grid" style="--cols:2">${list(10,i=>`<button class="fx" data-fx="${i}" style="--t:${colors[i%4]}">${effects[i]}</button>`)}</div>
- <p>Hold an effect or drag the XY pad. Resample records the processed app mix to a free pad.</p>`
+ perfPage=Math.min(perfPage,perfPages()-1);
+ const pages=perfPages();
+ return `<div class="performDeck">
+ <div class="stageScenes">
+ <div class="row"><b>Scenes${armed?' · MIDI':''}</b>${btn('launcher','All scenes ›','orange')}${btn('perfFull',full?'Exit':'Full')}</div>
+ <div class="livePads">${s.performance.scenes.map(i=>btn('launch:'+i,esc(s.scenes[i].name),'ell','data-cue="'+i+'"')).join('')}</div></div>
+ <div class="stageXY">
+ <div class="row">${btn('xyTarget',hardwareXY?'FM-1':'App mix','orange')}<b id="fxName" class="grow ell"></b>${btn('latch','Latch')}${btn('dry','Dry')}</div>
+ <div class="xy"><span></span><span></span></div></div>
+ <div class="stageBank">
+ <div class="row">${['FX','Macros','Mutes'].map(n=>btn('perfBank:'+n,n,perfBank===n?'selected':'')).join('')}
+ ${pages>1?btn('perfPage',(perfPage+1)+' / '+pages+' ›','orange'):btn('readMix','Read','orange')}</div>
+ <div class="livePads">${performancePads()}</div></div>
+ <div class="row stageTools">${btn('resample','Resample','orange')}<small id="recTime" class="ell"></small>${btn('perfEdit','Edit set ↗')}</div>
+ </div>`
+}
+function updateMutes(){
+ for(const el of $$('[data-mute]')){
+  const v=mixValues[el.dataset.mute+'.9'];
+  el.classList.toggle('muted',v>=64);
+  el.querySelector('small').textContent=!armed?'Arm MIDI':v==null?'Read':v>=64?'Muted':'Live'
+ }
+}
+function updatePerformance(){
+ if(!$('.performDeck'))return;
+ for(const el of $$('[data-cue]')){
+  el.classList.toggle('playing',+el.dataset.cue===s.scene);
+  el.classList.toggle('pending',+el.dataset.cue===queuedScene)
+ }
+ updateMutes();
+ updateXY()
+}
+function updateXY(){
+ const box=$('.performDeck .xy');if(!box)return;
+ const {x,y}=point,[a,b]=s.performance.axes;
+ box.style.setProperty('--x',100*x+'%');box.style.setProperty('--y',100*(1-y)+'%');
+ box.firstChild.textContent=hardwareXY?axisName(b)+' · '+Math.round(y*127):'Mix '+Math.round(y*100)+'%';
+ box.lastChild.textContent=(hardwareXY?axisName(a)+' · '+Math.round(x*127):'Intensity '+Math.round(x*100)+'%')+' →';
+ $('#fxName').textContent=hardwareXY?'MIDI':effects[fx];
+ const latch=$('[data-do="latch"]');
+ latch.classList.toggle('on',pinned);latch.textContent=pinned?'Release':'Latch';
+ for(const el of $$('.performDeck [data-fx]'))el.classList.toggle('chosen',!hardwareXY&&+el.dataset.fx===fx)
+}
+function editSet(){
+ const d=s.performance,scroll=modal==='perfEdit'?body.scrollTop:0;
+ open('Edit live set',check('arm','Send MIDI to FM-1',armed)+check('followScene','Follow FM-1 scenes',s.followScene)+
+ '<p>T1 drums · T2 bass by default. Set FM-1 scene changes to next bar. Check your track assignments before arming MIDI. App FX and Resample affect the Studio mix only.</p>'+
+ btn('macros','Edit macros','mint')+' '+btn('readMix','Read FM-1')+
+ '<h3>FM-1 XY</h3>'+d.axes.map((r,j)=>'<b>'+('XY'[j])+'</b>'+routing(r,'axis'+j)).join('')+
+ '<h3>Scene shortcuts</h3>'+d.scenes.map((v,j)=>field('Pad '+(j+1),choose('shortcut.'+j,sceneNames(),v))).join('')+
+ '<h3>FX order</h3>'+d.fx.map((v,j)=>field('Pad '+(j+1),choose('fxOrder.'+j,effects.map((n,i)=>[i,n]),v))).join(''),'perfEdit');body.scrollTop=scroll
+}
+function midiReady(){
+ if(armed&&hw.link)return true;
+ tell(hw.link?'Enable Send MIDI in Edit set':'Connect FM-1 first');return false
+}
+const xyBefore=new Map();
+function restoreCC(values){
+ for(const [key,value] of values){
+  const [id,cc]=key.split('.').map(Number);setCC(id,cc,value)
+ }
+ values.clear()
+}
+function xyReady(){
+ if(!midiReady())return false;
+ const [a,b]=s.performance.axes;
+ if(a.track===b.track&&a.cc===b.cc){tell('Assign different XY controls in Edit set');return false}
+ for(const r of [a,b]){
+  const key=r.track+'.'+r.cc;
+  if(!model.midiChannel(tracks,r.track)||!params(r.track).some(([cc])=>cc===r.cc)){
+   tell('Check track routing in Edit set');return false
+  }
+  if(mixValues[key]==null){readMix();tell('Reading FM-1 · try again after feedback');return false}
+ }
+ return true
+}
+function applyPoint(){
+ if(!hardwareXY){
+  const state={name:effects[fx],...point};
+  if(pinned)fxLatch=state;
+  post('fx',state)
+ }else if(armed&&hw.link){
+  s.performance.axes.forEach(({track,cc},i)=>{
+   const key=track+'.'+cc,v=Math.round(127*(i?point.y:point.x));
+   if(!xyBefore.has(key))xyBefore.set(key,mixValues[key]);
+   if(v!==mixValues[key])setCC(track,cc,v)
+  })
+ }
+ updateXY()
+}
+function releasePoint(){
+ if(pinned)return;
+ restoreCC(xyBefore);post('fx',fxLatch||{})
+}
+function dry(){
+ pinned=false;fxLatch=null;restoreCC(xyBefore);post('fx');updateXY()
 }
 function render(){
  const scroll=$('.beatRows')?.scrollTop||0;
  document.body.classList.toggle('matrixFull',matrixFull&&tab===2&&arrPage==='Steps'&&landscape.matches);
  document.documentElement.classList.toggle('light',s.theme==='Light'||s.theme==='System'&&matchMedia('(prefers-color-scheme:light)').matches);
- document.body.classList.toggle('full',focused()&&tab===0);
+ document.body.classList.toggle('full',focused()&&tab===0||tab===3&&full);
  $('nav').innerHTML=[0,1,2,4,3].map(i=>btn('tab:'+i,`<svg viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${tabs[i]}`,tab===i?'active':'')).join('');
  main.classList.toggle('melodic',tab===0&&layout()!=='Pads');
  transport();statusLine();main.innerHTML=jam?jamView():[play,sampler,arrange,perform,mix][tab]();
+ if(tab===3)updatePerformance();
  mountClip();
  if(tab===2){
   if($('.beatRows'))$('.beatRows').scrollTop=scroll;
@@ -1508,9 +1611,7 @@ function xy(el,e,index){
  if(el.classList.contains('wheel')){
   joystick(el,x-.5,.5-y,true);return
  }
- const box=$('.xy');if(!box)return;
- box.style.setProperty('--x',100*x+'%');box.style.setProperty('--y',100*(1-y)+'%');
- $('#fxName').textContent=effects[index];post('fx',{name:effects[index],x,y})
+ point={x,y};applyPoint()
 }
 function movePad(i){
  if(from==null){if(take(i)){from=i;render()}return}
@@ -1568,16 +1669,18 @@ function pointer(e){
   h.end=()=>{h.el?.classList.remove('held');h.off?.()};return
  }
  if(d.fx!=null){
-  fx=+d.fx;el.classList.add('held');
-  when(()=>{post('fx',{name:effects[fx],x:.5,y:.8});$('#fxName').textContent=effects[fx]});
-  h.end=()=>{el.classList.remove('held');post('fx',fxLatch||{})};return
+  if(hardwareXY){dry();hardwareXY=false}
+  fx=+d.fx;el.classList.add('held');updateXY();
+  when(()=>{point={x:.5,y:.8};applyPoint()});
+  h.end=()=>{el.classList.remove('held');releasePoint()};return
  }
+ if(el.classList.contains('xy')&&hardwareXY&&!xyReady()){held.delete(id);return}
  h.move=ev=>xy(el,ev,fx);
  if(el.classList.contains('wheel')){
   wheelPointer=id;h.move(e);
   h.end=()=>{wheelPointer=null;joystick(el)};
  }else{
-  when(()=>h.move(e));h.end=()=>post('fx',fxLatch||{})
+  when(()=>h.move(e));h.end=releasePoint
  }
 }
 main.addEventListener('pointerdown',e=>{
@@ -1692,7 +1795,7 @@ document.addEventListener('click',safe(async e=>{
    }else if(running)halt();else{running=true;post('play');transport()}
    break;
   case 'gate':gate=gate?0:running?2:1;post('gate',{value:gate});transport();break;
-  case 'panic':stopMacros();armed=false;fxLatch=null;release();post('panic');stopPreview();tell('Notes released');break;
+  case 'panic':resetSet();armed=false;fxLatch=null;release();post('panic');stopPreview();tell('Notes released');break;
   case 'full':
    release();if(widePlay())showStudio=!showStudio;else full=!full;
    main.scrollTop=0;render();break;
@@ -1927,6 +2030,7 @@ function save(commit=true,immediate=false){
 async function flush(){save();await writes}
 function resetPlayback(){
  leaveJam();halt();bpm=0;release();post('panic');post('plan',{items:[]});post('gate',{value:1});
+ resetSet();perfBank='FX';perfPage=0;hardwareXY=false;fx=0;point={x:.5,y:.8};
  gate=1;bar=0;solos=[];queued=queuedScene=null;partIndex=-1;launchTick=0;followBar=matrixFull=allScenes=false;loopSong=true;armed=live=progressOn=false;planMode='';linkedScene=-1;
  fxLatch=null;activeLoops.clear();soundsUI.reset();markedTakes.clear();laneIndex=0;progIndex=macroIndex=0;mixPage='App';arrPage='Steps'
 }
@@ -2302,7 +2406,7 @@ function sceneEdit(index=s.scene){
 }
 function cuePattern(pattern){queueCue({pattern,restart:true})}
 function queueCue(c){
- partIndex=-1;planMode='';post('plan',{items:[]});queued=c.pattern;queuedScene=c.scene??null;post('cue',c);if(running){render();tell('Next bar · P'+(c.pattern+1))}
+ partIndex=-1;planMode='';post('plan',{items:[]});queued=c.pattern;queuedScene=c.scene??null;post('cue',c);if(running){if(tab===3)updatePerformance();else render();tell('Next bar · P'+(c.pattern+1))}
 }
 function sceneCue(i){return {...s.scenes[i],scene:i}}
 function requestScene(i){
@@ -2311,6 +2415,8 @@ function requestScene(i){
  send([202,i])
 }
 function launchScene(i){
+ if(pendingDrop?.scene!==i)pendingDrop=null;
+ queuedScene=i;updatePerformance();
  if(armed&&hw.link&&s.followScene&&linkedScene!==i&&model.midiChannel(tracks,11)){requestScene(i);return tell('Waiting for FM-1 · S'+(i+1))}
  requestScene(i);queueCue(sceneCue(i))
 }
@@ -2318,6 +2424,7 @@ function receiveScene(i){
  if(i<0||i>31||linkedScene===i)return;
  linkedScene=i;statusLine();if(anticipated===i)return;
  if(s.followScene&&planMode!=='Song'){
+  queuedScene=i;updatePerformance();
   const justLanded=running&&tick>=0&&tick%16===0&&performance.now()-lastStep<125;
   if(justLanded)tell('Scene received after beat · aligned from next step');
   planMode='';post('plan',{items:[]});post('cue',{...sceneCue(i),followed:true,now:justLanded,late:justLanded})
@@ -2329,7 +2436,14 @@ function land(c,at=tick){
  if(c.scene!=null){
   s.scene=c.scene;
   if(c.mix)c.mix.forEach(([mute,level,auto],i)=>Object.assign(s.pads[i],{mute,level,auto}));
-  if(c.fx)fxLatch=c.fx.name?c.fx:null
+  if(c.fx){
+   restoreCC(xyBefore);hardwareXY=false;
+   fxLatch=c.fx.name?c.fx:null;pinned=!!fxLatch;
+   if(fxLatch){fx=Math.max(0,effects.indexOf(c.fx.name));point={x:c.fx.x,y:c.fx.y}}
+  }
+  if(pendingDrop?.scene===s.scene)triggerMacro(pendingDrop.x);
+  pendingDrop=null;
+  updatePerformance()
  }
  if(!planMode)save(false);
  statusLine();
@@ -2466,7 +2580,7 @@ function readMix(){
  },45)
 }
 function feedbackCC(id,cc,v){
- const key=id+'.'+cc;mixValues[key]=v;
+ const key=id+'.'+cc;mixValues[key]=v;if(tab===3&&cc===9)updateMutes();
  for(const el of $$('[data-set="cc.'+key+'"]')){
   if(el.matches(':active'))continue;
   if(el.type==='checkbox')el.checked=v>=64;
@@ -2531,36 +2645,78 @@ document.addEventListener('pointerdown',e=>{
 });
 let macroIndex=0;
 const activeMacros=new Map(),macro=()=>s.macros[macroIndex];
-function macroPads(){
- return '<div class="grid">'+s.macros.map((x,i)=>`<button class="macro ${activeMacros.has(i)?'on':''}" data-macro="${i}">${esc(x.name)}<small>${x.mode}</small></button>`).join('')+'</div>'
-}
 function macros(){
  const x=macro();
  open('Performance macros',`<div class="row">${x?choose('macroIndex',s.macros.map((m,i)=>[i,m.name]),macroIndex):''}${btn('newMacro','+ Macro','mint')}</div>
- ${check('arm','Send MIDI to FM-1',armed)}${!x?'<p>Create an FX gesture or combine multiple MIDI controls.</p>':textField('macro.name','Name',x.name)+field('Mode',choose('macro.mode',['Hold','Toggle','Ramp'],x.mode))+
+ ${btn('addPresets','Add missing presets')} ${x?btn('moveMacro:-1','← Earlier')+' '+btn('moveMacro:1','Later →'):''}
+ <p>Drop cues the next scene unless a scene is chosen. Reset restores pre-ramp values. MIDI presets assume drums on T1 and bass on T2.</p>
+ ${check('arm','Send MIDI to FM-1',armed)}${!x?'<p>Create an FX gesture or combine multiple MIDI controls.</p>':textField('macro.name','Name',x.name)+field('Mode',choose('macro.mode',['Hold','Toggle','Ramp','Trigger'],x.mode))+
+ field('Gesture',choose('macro.action',x.mode==='Trigger'?['Normal','Drop','Reset']:['Normal','Build','Break'],x.action||'Normal'))+
  (x.mode==='Ramp'?field('Duration',choose('macro.bars',nums(1,16,n=>n+' bars'),x.bars)):'')+
  field('App mix',choose('macro.fx',[[0,'Dry'],...effects.map((n,i)=>[i+1,n])],x.fx))+field('Launch',choose('macro.scene',[[0,'No scene'],...sceneNames().map(([i,n])=>[i+1,n])],x.scene))+
  x.moves.map((m,i)=>'<div class="panel">'+routing(m,'move'+i)+range('from.'+i,'From',m.from,0,127)+range('to.'+i,'To',m.to,0,127)+btn('delMove:'+i,'Remove')+'</div>').join('')+btn('newMove','+ MIDI control')+' '+btn('delMacro','Delete macro')}`,'macros')
 }
+// Mixer history is local to this connection, never exported.
+const rampBefore=new Map();
+let pendingDrop=null;
+function resetSet(){
+ stopMacros();dry();restoreCC(rampBefore);pendingDrop=null
+}
+function triggerMacro(x){
+ if(x.action==='Reset'||x.action==='Drop')resetSet();
+ for(const v of x.moves)setCC(v.track,v.cc,v.to);
+ if(x.fx){dry();fx=x.fx-1;point={x:1,y:.8};hardwareXY=false;pinned=true;applyPoint()}
+}
 function endMacro(i,restore=true){
  const m=activeMacros.get(i);if(!m)return;
  if(restore)m.x.moves.forEach((v,j)=>setCC(v.track,v.cc,m.before[j]));
- if(m.x.fx)post('fx',fxLatch||{});
+ if(m.x.fx&&restore)post('fx',fxLatch||{});
  activeMacros.delete(i);$('[data-macro="'+i+'"]')?.classList.remove('on')
 }
 function stopMacros(){for(const i of activeMacros.keys())endMacro(i)}
 function macroFrame(m,f){
- for(const v of m.x.moves)setCC(v.track,v.cc,v.from+(v.to-v.from)*f);
- if(m.x.fx)post('fx',{name:effects[m.x.fx-1],x:f,y:.8*f})
+ for(const v of m.x.moves){
+  const key=v.track+'.'+v.cc;
+  if(armed&&m.x.mode==='Ramp'&&!rampBefore.has(key))rampBefore.set(key,mixValues[key]??v.from);
+  setCC(v.track,v.cc,v.from+(v.to-v.from)*f)
+ }
+ if(m.x.fx){
+  const state={name:effects[m.x.fx-1],x:f,y:.8*f,gesture:m.x.action};
+  post('fx',state);
+  if(f===1&&m.x.mode==='Ramp'){restoreCC(xyBefore);hardwareXY=false;fxLatch=state;pinned=true;fx=m.x.fx-1;point={x:f,y:.8};updateXY()}
+ }
 }
 document.addEventListener('pointerdown',e=>{
- const el=e.target.closest('[data-macro]');if(!el||busy)return;
+ const el=e.target.closest('[data-macro]');if(!el||busy||sheet.open||e.button!==0)return;
  const i=+el.dataset.macro,x=s.macros[i];if(activeMacros.has(i))return endMacro(i);
  if(x.mode==='Ramp'&&!running)return tell('Start playback before a ramp');
- const m={x,start:tick,before:x.moves.map(v=>mixValues[v.track+'.'+v.cc]??v.from)};
- activeMacros.set(i,m);el.classList.add('on');if(x.scene)launchScene(x.scene-1);
- macroFrame(m,x.mode==='Ramp'?0:1);el.setPointerCapture(e.pointerId);
- el.onlostpointercapture=()=>{if(x.mode==='Hold')endMacro(i)}
+ if(armed&&x.moves.some(v=>!model.midiChannel(tracks,v.track)||!params(v.track).some(([cc])=>v.cc===cc)))return tell('Check macro MIDI destinations in Edit set');
+ if(x.moves.length&&!armed){
+  if(!x.fx&&!x.scene&&x.action!=='Reset'&&x.action!=='Drop')return tell('Enable MIDI in Edit set');
+  tell('App only · MIDI off')
+ }
+ if(x.mode==='Trigger'){
+  if(x.action==='Drop'){
+   const scene=x.scene?x.scene-1:(s.scene+1)%32;
+   pendingDrop={scene,x};launchScene(scene);return
+  }
+  triggerMacro(x);if(x.scene)launchScene(x.scene-1);return
+ }
+ // Only one gesture owns the app effect or a particular MIDI target.
+ for(const [j,other] of activeMacros){
+  if(x.fx&&other.x.fx||x.moves.some(a=>other.x.moves.some(b=>a.track===b.track&&a.cc===b.cc)))endMacro(j)
+ }
+ const m={x,start:Math.max(0,tick),before:x.moves.map(v=>mixValues[v.track+'.'+v.cc]??v.from)};
+ activeMacros.set(i,m);el.classList.add('on');
+ el.setPointerCapture(e.pointerId);
+ const end=ev=>{
+  if(ev.pointerId!==e.pointerId)return;
+  document.removeEventListener('pointerup',end);document.removeEventListener('pointercancel',end);
+  if(x.mode==='Hold'&&activeMacros.get(i)===m)endMacro(i)
+ };
+ document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
+ if(x.scene)launchScene(x.scene-1);
+ macroFrame(m,x.mode==='Ramp'?0:1)
 });
 function performStep(m){
  if(pendingPreview&&tick%16===0){const fn=pendingPreview;pendingPreview=null;fn()}
@@ -2699,6 +2855,14 @@ function auditionClip(t,tempo){
 function customValue(k,part,val,num,draw,el){
  const l=lane(),x=macro(),c=s.chords[progIndex];
  const editRoute=(m,track)=>{if(track){m.track=num;m.cc=params(num)[0][0]}else m.cc=num};
+ if(/^axis[01](Track|CC)$/.test(k)){
+  dry();editRoute(s.performance.axes[+k[4]],k.endsWith('Track'));save();editSet();updateXY();return true
+ }
+ if(k==='shortcut'||k==='fxOrder'){
+  const items=k==='shortcut'?s.performance.scenes:s.performance.fx;
+  if(k==='fxOrder')items[items.indexOf(num)]=items[part];
+  items[part]=num;save();render();editSet();return true
+ }
  if(/^move\d+(Track|CC)$/.test(k)){
   editRoute(x.moves[parseInt(k.slice(4))],k.endsWith('Track'));save();macros();return true
  }
@@ -2717,7 +2881,7 @@ function customValue(k,part,val,num,draw,el){
   case 'arm':
    if(val&&!hw.link){el.checked=false;tell('Connect FM-1 first');return true}
    if(val&&!confirm('Send scene and CC changes to FM-1? Use absolute CC input. Recording may write automation, and unused scenes can be created.')){el.checked=false;return true}
-   stopMacros();armed=val;render();return true;
+   resetSet();hardwareXY=false;armed=val;if(val)readMix();render();return true;
   case 'part':s.song[part].scene=num;break;
   case 'duration':s.song[part].bars=num;break;
   case 'addScene':if(num>=0&&s.song.length<256)s.song.push({scene:num,bars:s.scenes[num].bars});break;
@@ -2735,7 +2899,7 @@ function customValue(k,part,val,num,draw,el){
   case 'low':low=num;return true;
   case 'high':high=num;return true;
   case 'macroIndex':macroIndex=num;macros();return true;
-  case 'macro':x[part]=['name','mode'].includes(part)?val:num;if(part==='mode')macros();break;
+  case 'macro':x[part]=['name','mode','action'].includes(part)?val:num;if(part==='mode'){x.action='Normal';macros()}break;
   case 'from':case 'to':x.moves[part][k]=num;break;
   case 'bassNote':c.root=num;break;
   case 'tone':c.notes[part]=num;c.label=c.notes.map(L.noteName).join(' ');progression();break;
@@ -2872,9 +3036,38 @@ async function studioAction(a,b,c,i,el){
   case 'addLane':if(s.lanes.length<64){laneIndex=s.lanes.length;s.lanes.push({track:1,cc:93,bars:4,on:false,values:model.curve('Linear',64,0,127)});change()}break;
   case 'draw':lane().values=model.curve(shape,lane().bars*16,low,high,grid);change();break;
   case 'removeLane':if(!confirm('Delete this automation lane?'))break;s.lanes.splice(laneIndex,1);laneIndex=0;change();break;
-  case 'latch':fxLatch=fxLatch?null:{name:effects[fx],x:.5,y:.8};post('fx',fxLatch||{});render();tell(fxLatch?fxLatch.name+' latched':'Dry');break;
+  case 'perfEdit':stopMacros();editSet();break;
+  case 'perfFull':full=!full;main.scrollTop=0;render();break;
+  case 'perfBank':perfBank=b;perfPage=0;render();break;
+  case 'perfPage':perfPage=(perfPage+1)%perfPages();render();break;
+  case 'perfMute':{
+   if(!midiReady())break;
+   const v=mixValues[i+'.9'];
+   if(!model.midiChannel(tracks,i)){tell('Assign distinct MIDI channels');break}
+   if(v==null){readMix();tell('Reading mute states');break}
+   setCC(i,9,v>=64?0:127);break
+  }
+  case 'xyTarget':
+   if(!hardwareXY&&!xyReady())break;
+   dry();hardwareXY=!hardwareXY;updateXY();break;
+  case 'latch':
+   if(pinned)dry();
+   else if(!hardwareXY||xyReady()){pinned=true;applyPoint()}
+   break;
+  case 'dry':stopMacros();dry();break;
+  case 'addPresets':{
+   const missing=model.performanceMacros().filter(m=>!s.macros.some(x=>x.name===m.name));
+   s.macros.push(...missing.slice(0,32-s.macros.length));change();macros();break
+  }
+  case 'moveMacro':{
+   const to=macroIndex+i;
+   if(to>=0&&to<s.macros.length){
+    s.macros.splice(to,0,...s.macros.splice(macroIndex,1));macroIndex=to;perfPage=Math.floor(to/8);change();macros()
+   }
+   break
+  }
   case 'macros':stopMacros();macros();break;
-  case 'newMacro':if(s.macros.length<32){macroIndex=s.macros.length;s.macros.push({name:'Macro '+(macroIndex+1),mode:'Hold',fx:1,bars:4,scene:0,moves:[]});change();macros()}break;
+  case 'newMacro':if(s.macros.length<32){macroIndex=s.macros.length;perfPage=Math.floor(macroIndex/8);s.macros.push({name:'Macro '+(macroIndex+1),mode:'Hold',fx:1,bars:4,scene:0,moves:[]});change();macros()}break;
   case 'delMacro':s.macros.splice(macroIndex,1);macroIndex=0;change();macros();break;
   case 'newMove':if(macro().moves.length<16)macro().moves.push({track:1,cc:74,from:0,to:127});save();macros();break;
   case 'delMove':macro().moves.splice(i,1);save();macros();break;

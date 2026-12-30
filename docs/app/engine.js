@@ -8,7 +8,7 @@ export class Engine {
   this.frame=0; this.bars=[]; this.source='App mix'; this.channel=0;
   this.ring=new Float32Array(rate*121);
   this.hist=[new Float32Array(rate*4),new Float32Array(rate*4)];
-  this.lp=[0,0];this.verb=[0,0];this.fx={};this.peak=0;this.nextMeter=0;
+  this.lp=[0,0];this.verb=[0,0];this.space=[new Float32Array(rate),new Float32Array(rate)];this.fx={};this.peak=0;this.nextMeter=0;
  }
  msg(m){
   switch(m.op){
@@ -205,6 +205,17 @@ export class Engine {
    case 'Reverb':z=(read(R*(.043+c*.002))+read(R*.073)+read(R*.107))/3;H[f%n]=v+z*(.6+.38*x);break;
    case 'Pitch Dive':z=read(d*(.1+.75*x)%R);break;
    case 'Reverse':z=read(2*(d%Math.round(R*(.04+.9*x))));break;
+  }
+  const gesture=this.fx.gesture;
+  if(gesture==='Build'||gesture==='Break'){
+   // Separate delay memory keeps the repeat buffer intact during transitions.
+   const line=this.space[c],t=f%R;
+   const echo=line[(t+R-Math.round(R*(gesture==='Break'?15/this.bpm:.047+c*.009))%R)%R];
+   if(gesture==='Build'){
+    this.verb[c]+=(.008+.95*x*x)*(z-this.verb[c]);z=this.verb[c]
+   }
+   line[t]=z+echo*.45;
+   z=.8*z+.2*echo*x
   }
   return v*(1-y)+z*y;
  }

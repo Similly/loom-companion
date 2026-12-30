@@ -139,12 +139,23 @@ const server=http.createServer((req,res)=>{
   await click('close');
  }
  await p.locator('[data-pad="0"].loaded').waitFor();
- await p.evaluate(async code=>{
+ const mockDevice=p=>p.evaluate(async code=>{
   window.PB=(await import('./lib/backup.js')).PB;
   const {L}=await import('./lib/fm1.js');window.testL=L;window.fake=Function('L',code+';return makeAccess()')(L);
   const a=fake.access;Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>a});
   window.input=a.inputs.get('i3');window.sent=[];const o=a.outputs.get('o3'),send=o.send.bind(o);o.send=d=>{window.sent.push(d);if(d[1]!==80&&d[0]===240)send(d)};
  },fn);
+ if(!live){
+  const stage=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  stage.on('dialog',d=>d.accept());stage.on('pageerror',e=>errors.push(e.message));
+  stage.setDefaultTimeout(8000);
+  await stage.goto(p.url());
+  await stage.locator('[data-pad="0"].loaded').waitFor();
+  await mockDevice(stage);
+  await require('./perform.cjs')(stage);
+  await stage.close();console.log('Perform scenes, MIDI XY, mutes and macros OK')
+ }
+ await mockDevice(p);
  await shot('play');
  if(!live){
   await click('progression');

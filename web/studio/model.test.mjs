@@ -72,3 +72,15 @@ test('bulk loads skip locked and sequenced starter pads',()=>{
  assert.equal(m.destinations(pads,0,16)[0],32);
  assert.ok(!m.replaceable(pads[0])&&!m.replaceable(pads[16]))
 });
+test('live set migration preserves custom macros and never recreates deleted pads',()=>{
+ const a=project(),b=project();
+ assert.equal(a.macros.length,8);
+ a.macros[0].moves[0].track=5;
+ assert.equal(b.macros[0].moves[0].track,2);
+ delete a.performance;a.macros=a.macros.slice(0,1);
+ assert.equal(m.validate(m.extend(a)).macros.length,1);
+ a.macros=[];assert.equal(m.extend(a).macros.length,0);
+ for(const bad of [{scenes:[1,2,3,32]},{axes:[{track:0,cc:9},{track:1,cc:9}]},{fx:Array(10).fill(0)}]){
+  assert.throws(()=>m.validate({...a,performance:{...a.performance,...bad}}))
+ }
+});

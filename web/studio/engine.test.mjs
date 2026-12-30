@@ -145,3 +145,19 @@ test('jump starts on the selected song part and Once ends without cueing the fir
  assert.equal(e.seq,false);
  assert.equal(events.some(x=>x.nextScene!=null),false)
 });
+test('performance transitions stay finite, change audio and return to dry',()=>{
+ for(const [gesture,name] of [['Build','Beat Repeat'],['Break','Reverb']]){
+  const engine=new Engine(8000,()=>{});
+  let changed=false;
+  for(let step=0;step<=64;step++){
+   engine.msg({op:'fx',gesture,name,x:step/64,y:.8*step/64});
+   for(let i=0;i<500;i++,engine.frame++){
+    const v=.2*Math.sin(engine.frame*.1),out=engine.effect(v,0);
+    assert.ok(Number.isFinite(out)&&Math.abs(out)<2);
+    if(Math.abs(out-v)>.05)changed=true
+   }
+  }
+  assert.ok(changed);
+  engine.msg({op:'fx'});assert.equal(engine.effect(.4,0),.4)
+ }
+});
