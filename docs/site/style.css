@@ -51,11 +51,6 @@ li::marker{font-weight:bold}
 aside,.signal{border-left:4px solid #35a180;background:#e3ede4;padding:18px;margin:24px 0;font-size:16px}
 .warn{border-color:var(--orange);background:#ffe5d4}
 .signal{margin-top:30px;letter-spacing:0;text-align:center;border-radius:10px;border:0}
-code,kbd{font: .89em/1.6 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
-pre{margin:16px 0;background:#20201e;color:#eeeee9;font-size:15px;border-radius:10px;padding:16px}
-pre code{display:block;white-space:pre-wrap}
-button{color:white;border:1px solid #696962;border-radius:6px;padding:8px 12px;background:none;display:block;margin:12px 0 0 auto;cursor:pointer}
-button:hover{border-color:var(--orange)}
 details{border-top:1px solid var(--line)}
 details:last-child{border-bottom:1px solid var(--line)}
 summary{cursor:pointer;list-style:none;padding:22px 0;font-size:21px;letter-spacing:-.03em;font-weight:650;display:flex;align-items:center;justify-content:space-between;gap:15px;line-height:1.26}
@@ -67,7 +62,7 @@ details p{margin:0 0 20px}
 .dark .tag,.dark [open] summary{color:#ff8854}
 .dark p:not(.tag){color:#d8d7ce}
 .dark b{color:#fff}
-.demo{margin:34px auto 0;width:min(180px,23vh)}
+.demo{margin:34px auto 0;width:min(215px,27vh);height:auto}
 .grid{display:grid;grid-template-columns:50px repeat(16,1fr);align-items:center;gap:4px;margin:24px 0;font-size:10px;text-align:center}
 .grid span{aspect-ratio:1;border-radius:18%;background:#41413f}
 .grid .hit{background:var(--orange)}
@@ -83,7 +78,8 @@ nav{gap:20px}.hero{grid-template-columns:54% 46%}
 @media(max-width:760px){
 :root{scroll-padding-top:85px}
 nav{height:64px;gap:16px}nav a{font-size:14px}.brand{font-size:17px;gap:0}.brand img{width:26px;height:26px}
-.brand span,.git,.index,.demo{display:none}
+.brand span,.git,.index{display:none}
+.demo{width:min(190px,42vw)}
 .hero,.block{display:block;padding:48px 0}
 h1{font-size:clamp(46px,12.9vw,76px)}
 .art{margin:36px auto 0;width:min(90%,410px)}

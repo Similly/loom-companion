@@ -16,7 +16,7 @@ for (const panel of panels) {
   panel.addEventListener('toggle', () => {
     if (!panel.open) return;
     demo.src = 'site/' + panel.dataset.view + '.png';
-    demo.alt = panel.querySelector('summary').textContent;
+    demo.alt = panel.dataset.alt;
   });
 }
 
@@ -26,20 +26,3 @@ function followAnchor() {
 }
 addEventListener('hashchange',followAnchor);
 followAnchor();
-
-if (navigator.clipboard) {
-  for (const pre of document.querySelectorAll('pre')) {
-    const button = document.createElement('button');
-    button.textContent = 'Copy';
-    button.addEventListener('click',async () => {
-      try {
-        await navigator.clipboard.writeText(pre.querySelector('code').textContent);
-        button.textContent = 'Copied ✓';
-      } catch {
-        button.textContent = 'Please copy manually';
-      }
-      setTimeout(() => { button.textContent = 'Copy'; },2000);
-    });
-    pre.append(button);
-  }
-}

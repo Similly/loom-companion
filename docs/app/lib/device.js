@@ -38,7 +38,7 @@ export class Link{
   this.id=this.id%127+1;
   return new Promise((resolve,reject)=>{
    const end=()=>{clearTimeout(timer);this.pending=null};
-   const timer=setTimeout(()=>{end();reject(Error(raw?'No save confirmation. Reload before retrying.':'No reply. Check USB and LOOM-8 USB5 firmware.'))},raw?8000:2500);
+   const timer=setTimeout(()=>{end();reject(Error(raw?'No save confirmation. Reload before retrying.':'No reply. Check USB and the Companion firmware.'))},raw?8000:2500);
    this.pending=d=>{
     end();
     try{if(!d)throw Error('FM-1 disconnected');resolve(decode(d,addr,!!raw))}catch(e){reject(e)}

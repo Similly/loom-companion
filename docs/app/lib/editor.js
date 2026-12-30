@@ -3,10 +3,10 @@ import * as device from './device.js';
 import * as model from './model.js';
 import * as L from './loom_samples.js';
 
-export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,transfer,initial,selected}){
+export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,transfer,initial,firmwareLink,selected}){
  let kind=0,t=initial??selected(),pt=0,page=0,param=-1,scene=0,step=0,oct=5,point=0,zoom=false;
  let directory,targets=[],addr,old,b,error='',verified=false;
- let follow=initial==null,scroll=false,live=false,usb6=false,playing=false,ram=false,autosave=false;
+ let follow=initial==null,scroll=false,live=false,liveSupported=false,playing=false,ram=false,autosave=false;
  let loading=false,writing=false,painting=false,disposed=false,polling,timer,history;
  const histories=new Map();
  const supportsLive=()=>kind===0||kind>=3;
@@ -22,8 +22,8 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
  function controls(){
   if(!b)return '';
   return row(supportsLive()?button('follow','Follow FM-1',follow?'on':''):'',
-   usb6&&supportsLive()?button('live','Live',live?'on':''):'',
-   usb6&&!kind?button('scroll','Auto-scroll',scroll?'on':''):'',
+   liveSupported&&supportsLive()?button('live','Live',live?'on':''):'',
+   liveSupported&&!kind?button('scroll','Auto-scroll',scroll?'on':''):'',
    history.undo.length?button('undo','Undo'):'',
    history.redo.length?button('redo','Redo'):'',
    !same(history.base,b)?button('revert',kind===0?'Revert page':'Revert'):'')+
@@ -31,8 +31,7 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
  }
  function status(pos=-1){
   const label=root.querySelector('[data-state]');
-  if(label)label.textContent=error?'Sync paused':writing?'Sending…':(usb6?'USB6':'USB5')+
-   (playing?' · Playing':'')+(live&&supportsLive()?' · Live edits go to RAM':'')+
+  if(label)label.textContent=error?'Sync paused':writing?'Sending…':(playing?'Playing':'Stopped')+(live&&supportsLive()?' · Live edits go to RAM':'')+
    (autosave?' · Auto-save after stop':'')+(ram?' · Unsaved on FM-1':'')+(pos>=0?' · Step '+(pos+1):'');
   if(kind===0)for(const el of root.querySelectorAll?.('.roll button')||[]){
    const i=+el.dataset.edit.split(':')[1];
@@ -42,7 +41,7 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
  async function tick(){
   if(disposed||loading||writing||painting||!b||error)return;
   let next=selected(),pattern=pt,pos=-1;
-  if(usb6){
+  if(liveSupported){
    const state=await link.request(device.address(7,t));
    if(disposed||loading||writing||painting||error)return;
    if(state[0]!==old[0]||state[1]!==old[1])throw Error('Project or engine changed. Reload.');
@@ -65,7 +64,7 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
  }
  function poll(){
   polling=tick().catch(e=>{if(!disposed&&!loading&&!writing){error=e.message;draw()}})
-   .finally(()=>{if(!disposed)timer=setTimeout(poll,usb6?40:140)})
+   .finally(()=>{if(!disposed)timer=setTimeout(poll,liveSupported?40:140)})
  }
  async function flush(){
   if(writing||!live||!supportsLive()||!dirty()||error)return;
@@ -89,9 +88,9 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
  }
  async function start(){
   if(selected){
-   try{usb6=(await link.request(device.address(7,t))).length===9}catch{/* USB5 rejects status */}
+   try{liveSupported=(await link.request(device.address(7,t))).length===9}catch{/* USB5 rejects status */}
    if(disposed)return;
-   live=usb6
+   live=liveSupported
   }
   await sync(false,true);
   if(selected&&!disposed)poll()
@@ -210,7 +209,8 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
   root.innerHTML='<div class="deviceEdit stack">'+navigation()+controls()+
    '<div class="row editBar">'+(b?'<b>Slot '+(b[0]+1)+(dirty()?' · Edited':verified?' · Verified':' · Loaded')+'</b>':'')+button('reload','Reload')+
    (!writing&&!playing&&(dirty()||ram&&supportsLive())?button('save','Save to FM-1','primary'):'')+'</div>'+
-   (error?'<p role="alert">'+esc(error)+'</p>':'')+(b?[notes,song,assignments,automation,automation][kind]():'')+'</div>';
+   (error?'<p role="alert">'+esc(error)+'</p>':'')+
+   (selected&&firmwareLink&&!loading&&!liveSupported?`<p>For live editing, check the USB connection and install the current Companion firmware. ${firmwareLink()}</p>`:'')+(b?[notes,song,assignments,automation,automation][kind]():'')+'</div>';
   root.scrollTop=y;status();
   const svg=root.querySelector('.lanePlot');
   if(svg){

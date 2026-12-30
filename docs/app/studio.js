@@ -11,6 +11,7 @@ import * as dsp from './lib/dsp.js';
 import {WaveView} from './lib/waveform.js';
 import {Bank,L} from './lib/fm1.js';
 
+const firmwareLink=()=>`<a href="${window.travelSounds?'https://similly.github.io/loom-companion/install/':'../install/'}" target="_blank" rel="noopener">Latest Companion firmware ↗</a>`;
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)];
 const main=$('#main'),sheet=$('#sheet'),body=$('#body'),notice=$('#notice');
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -53,7 +54,7 @@ async function showEditor(initial){
  if(!hw.link){await connect();if(!hw.link)return}
  stopProgression();release();stopMacros();clearInterval(readTimer);
  open('FM-1 · Project editor','','deviceEdit');
- deviceEditor=projectEditor({root:body,link:usbEdit,s,kit,esc,nums,list,choose,change,initial,selected:()=>cond?.selected?8:active-1,
+ deviceEditor=projectEditor({root:body,link:usbEdit,s,kit,esc,nums,list,choose,change,initial,firmwareLink,selected:()=>cond?.selected?8:active-1,
   async transfer(fn){
    if(!hw.link||recording)throw Error('Connect and stop recording first.');
    busy=true;
@@ -1098,6 +1099,7 @@ async function hardware(){
  const plan=hw.plan(quality||null);
  open('FM-1 & sample bank',`<div class="row"><b>${esc(hw.link?hw.firmware||'LOOM-8':'USB MIDI')}</b>${btn(hw.link?'disconnect':'connect',hw.link?'Disconnect':'Connect FM-1')}</div>
  ${btn('fmProjects','FM-1 projects','orange')}
+ <p>Install the current Companion firmware for all FM-1 features. ${firmwareLink()}</p>
  <p>Standard FM-1 only. Save your project and stop the transport before working with flash.</p>
  <div class="row">${btn('readBank',hw.readOk?'Read again':'Read sample bank','primary')}${btn('bankBackup','Back up','',!hw.readOk||!hw.devImg?'disabled':'')}</div>
  ${hw.readOk?`<div class="panel stack">${field('New sample quality',choose('quality',[[0,'Auto'],...L.RATES.map(n=>[n,n+' Hz'])],quality))}
@@ -1278,16 +1280,16 @@ let offlineSampleStatus='About 37 MiB. Save individual packs in Samples → Pack
 let cacheStatus='Checking offline files…';
 function more(){
  open('LOOM-8 Studio',`<div class="row">${btn('projects','Projects','mint grow')}${btn('undo','Undo')}${btn('redo','Redo')}</div><div class="row">${btn('hardware','FM-1 & sample bank','primary')}${btn('timing','Timing & MIDI')}</div>
- ${btn('deviceEdit','FM-1 project editor · USB5/6','mint')}
+ ${btn('deviceEdit','FM-1 project editor','mint')}
  ${field('Appearance',choose('theme',['Dark','Light','System'],s.theme))}
  ${field('Landscape camera',choose('camera',cameraModes,cameraMode,'Landscape camera'))}
  <div class="panel stack"><h3>On this device</h3><p id="cacheStatus">${esc(cacheStatus)}</p>${window.travelSounds?'':btn('offlineSamples','Save 400 sounds offline','mint')+`<p id="offlineSampleStatus" role="status">${esc(offlineSampleStatus)}</p>`}
- <p>Open in MIDIWeb Browser on iPhone for USB MIDI. Choose Open Site as App for full screen. Test in airplane mode before traveling.</p>
+ <p>Open in MIDIWeb Browser on iPhone for USB MIDI. Choose Open Site as App for full screen. Check offline access in airplane mode.</p>
  ${window.travelSounds?'':btn('midiwebOffline','Export offline HTML for MIDIWeb')}
  </div>
  <div class="panel stack">${btn('takes','Takes')} ${btn('sources','Recording')} ${btn('panic','Stop all')}
  <p>${node?.fallback?'Stereo compatibility engine':'Web Audio'} · ${ctx?.sampleRate||'—'} Hz · ${stream?'Input active':'Input off'}</p></div>
- <p><a href="./guide.html" target="_blank" rel="noopener">User guide ↗</a> · <a href="../install/" target="_blank" rel="noopener">Firmware installer ↗</a> · <a href="https://github.com/Similly/loom-companion/tree/ios/docs/app" target="_blank" rel="noopener">Source · MPL 2.0</a></p>`,'more')
+ <p><a href="./guide.html" target="_blank" rel="noopener">User guide ↗</a> · ${firmwareLink()} · <a href="https://github.com/Similly/loom-companion/tree/ios/docs/app" target="_blank" rel="noopener">Source · MPL 2.0</a></p>`,'more')
 }
 
 // Momentary controls retain their original notes through layout and channel changes.
@@ -1605,7 +1607,7 @@ async function saveOfflineSamples(button){
  button.disabled=true;
  try{
   report('Preparing sample download…');
-  const result=await soundsUI.cachePack('Travel',false,(done,total)=>report('Checking '+done+' / '+total+' sounds…'));
+  const result=await soundsUI.cachePack('400-sound collection',false,(done,total)=>report('Checking '+done+' / '+total+' sounds…'));
   if(result)report(result.failed
    ? (result.total-result.failed)+' / '+result.total+' sounds saved. Retry online.'
    : result.total+' sounds available offline.');
@@ -2367,7 +2369,7 @@ function progression(){
  const last=s.chords.at(-1),pcs=tones[harmony().scale];
  const prev=last?pcs.indexOf((last.root-harmony().key+120)%12):-1;
  const suggested=prev<0?[0,3,4,5]:[3,-2,1].map(n=>(prev+n+deg)%deg);
- open('Progression',`${btn('deviceEdit:8','Edit FM-1 Conductor · USB5/6','mint')}<div class="row">${btn('progPlay',progressOn?'Stop sequence':'Play with transport',progressOn?'on':'mint')}${btn('lead','Voice lead')}${btn('preset','Save')}</div>
+ open('Progression',`${btn('deviceEdit:8','Edit FM-1 Conductor','mint')}<div class="row">${btn('progPlay',progressOn?'Stop sequence':'Play with transport',progressOn?'on':'mint')}${btn('lead','Voice lead')}${btn('preset','Save')}</div>
  <small>${direct()?'Direct COND · four notes max, fifth omitted first':s.target?'FM-1 · T'+target():'App · '+label(slot())} · Drag a chord to move it</small>
  <div class="strip chords">${s.chords.map((x,i)=>`<button data-index="${i}" class="${i===progIndex?'on':''}" style="min-width:${72+Math.min(x.bars,8)*10}px">${esc(x.label)}<small>${x.bars} bar${x.bars===1?'':'s'}</small></button>`).join('')}</div>
  ${c?`<div class="panel"><div class="row">${btn('progPrev','←')}${btn('progOct:-12','− Oct')}${btn('progOct:12','+ Oct')}${btn('progNext','→')}${btn('progDel','×')}</div>

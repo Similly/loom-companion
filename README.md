@@ -7,11 +7,11 @@ Der aktuelle Web-Companion liegt in [docs/app](docs/app/index.html). Für MIDIWe
 - **Play** folgt dem FM-1 oder spielt App-Samples. Unter **Progression** kannst du Akkorde und Bassnoten bearbeiten und mit dem Transport spielen.
 - **Sample** nimmt auf, schneidet und passt Sounds ans Projekt an. **Library** öffnet die Soundsammlung, **Mine** zeigt eigene Takes und ihre Pad-Zuordnung. Ziehe an der Wellenform zum Kürzen oder spiele in **Chop** die Slices vor dem Laden an.
 - **Arrange** verbindet 16 Patterns mit bis zu 256 Steps, 32 Scenes, Song-Reihenfolge und MIDI-Automation.
-- **Arrange → FM-1 project editor** lädt und speichert mit USB6 die Patterns der acht Spuren, Conductor, Scenes, Song, Parameter-Locks und MOD im aktuellen Hardware-Projekt. Vorab sichern und Aufnahme deaktivieren. Live sendet Noten, Locks und MOD während der Wiedergabe ins RAM. Follow FM-1 folgt Spur und Pattern. Zum Speichern stoppen. Auto-Save kann nach dem Stoppen selbst speichern.
+- **Arrange → FM-1 project editor** lädt und speichert mit der aktuellen Companion-Firmware die Patterns der acht Spuren, Conductor, Scenes, Song, Parameter-Locks und MOD im aktuellen Hardware-Projekt. Vorab sichern und Aufnahme deaktivieren. Live sendet Noten, Locks und MOD während der Wiedergabe ins RAM. Follow FM-1 folgt Spur und Pattern. Zum Speichern stoppen. Auto-Save kann nach dem Stoppen selbst speichern.
 - **Mix** steuert die App, acht Hardware-Spuren, Kits, FX und Master. **Perform** verknüpft Aktionen über Macros.
 - Die Projektzeile öffnet Projekte, Versionen, Export und FM-1-Sicherungen. Ein Projektwechsel löst keinen Flash-Schreibvorgang aus.
 
-[Handbuch](https://similly.github.io/loom-companion/app/guide.html?lang=de) · [Bedienung, MIDI-Konfiguration, USB6 und Testanleitung](web/studio/README.md)
+[Handbuch](https://similly.github.io/loom-companion/app/guide.html?lang=de) · [Aktuelle Firmware](https://similly.github.io/loom-companion/install/) · [Bedienung, MIDI-Konfiguration und Testanleitung](web/studio/README.md)
 
 ## Native iPhone-App
 

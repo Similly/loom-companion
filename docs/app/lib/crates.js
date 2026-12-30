@@ -72,7 +72,7 @@ export function crates(api){
  async function cachePack(pack,remove,onProgress=()=>{}){
   if(saving||window.travelSounds)return;
   if(!window.caches)throw Error('Offline storage unavailable in this browser.');
-  const items=all().filter(t=>pack==='Full Library'||pack==='Essentials'&&t.essential||pack==='Travel'&&t.travel||t.pack===pack);
+  const items=all().filter(t=>pack==='Full Library'||pack==='Essentials'&&t.essential||pack==='400-sound collection'&&t.travel||t.pack===pack);
   if(!items.length)throw Error('Open the sample library online first.');
   if(remove&&!confirm('Remove these cached sounds? Imported takes and project audio stay on this device.'))return;
   saving=pack;
@@ -109,14 +109,14 @@ export function crates(api){
  function discover(){
   const packs=[...new Set(all().map(t=>t.pack))];
   const cards=(list,presets=false)=>list.map(name=>{
-   const items=all().filter(t=>presets?(name==='Full Library'||(name==='Travel'?t.travel:t.essential)):t.pack===name);
+   const items=all().filter(t=>presets?(name==='Full Library'||(name==='400-sound collection'?t.travel:t.essential)):t.pack===name);
    const count=items.filter(local).length,mb=items.reduce((sum,t)=>sum+44+t.frames*2,0)/1048576;
-   return '<div class="crateCard panel">'+button('pack:'+name,esc(presets&&name==='Travel'?'400-sound collection':name)+'<small>'+items.length+' sounds · '+mb.toFixed(1)+' MiB</small>','grow')+
+   return '<div class="crateCard panel">'+button('pack:'+name,esc(name)+'<small>'+items.length+' sounds · '+mb.toFixed(1)+' MiB</small>','grow')+
     (window.travelSounds?'':button((count===items.length?'remove:':'download:')+name,count===items.length?'Remove':count?'↓ '+count+'/'+items.length:'↓ Save','mint'))+'</div>'
   }).join('');
   view('Discover · '+all().length,nav()+'<div class="row">'+btn('import','Import')+button('zip','Import ZIP')+button('lucky','Lucky dip','orange')+'</div>'+
    '<p id="packProgress">'+esc(progress||'Select a pack to browse. Offline packs share files. Removing one can affect another.')+'</p>'+
-   (window.travelSounds?'':cards(['Essentials','Travel','Full Library'],true))+'<h3>Sound packs</h3>'+cards(packs))
+   (window.travelSounds?'':cards(['Essentials','400-sound collection','Full Library'],true))+'<h3>Sound packs</h3>'+cards(packs))
  }
  function browser(){
   const f=filters,items=tab==='Vocals'?all().filter(t=>t.voices):all(),p=prefs();
@@ -130,7 +130,7 @@ export function crates(api){
    select('key',[['','Any root'],...read().names.map((n,i)=>[i,n])],f.key),
    select('bpm',[['','Tempo'],['5','Project ±5'],['15','Project ±15'],['none','No tempo']],f.bpm),
    select('duration',[['','Duration'],['short','Under 1 s'],['mid','1–4 s'],['long','Over 4 s']],f.duration),
-   select('storage',[['','Location'],['saved','Offline'],['Essentials','Essentials'],['Travel','Travel'],['web','Online only'],['used','In project'],['device','In FM-1 plan']],f.storage),
+   select('storage',[['','Location'],['saved','Offline'],['Essentials','Essentials'],['400-sound collection','400-sound collection'],['web','Online only'],['used','In project'],['device','In FM-1 plan']],f.storage),
    select('stars',[['','Rating'],[3,'3+ stars'],[4,'4+ stars'],[5,'5 stars']],f.stars),
    select('collection',[['','Collection'],...p.collections.map((x,i)=>[i,x.name])],f.collection)
   ].join('')+'</div>':'';
@@ -159,7 +159,7 @@ export function crates(api){
    if(f.collection!==''&&!p.collections[f.collection]?.ids.includes(t.id)||f.stars&&(p.ratings[t.id]||0)<+f.stars)return false;
    if(f.bpm&&(f.bpm==='none'?t.bpm:!t.bpm||Math.abs(t.bpm-tempo)>+f.bpm))return false;
    if(f.duration&&f.duration!==(t.frames<32000?'short':t.frames<=128000?'mid':'long'))return false;
-   if(f.storage&&!({Essentials:t.essential,Travel:t.travel,saved:local(t),web:!local(t),used:used.has(t.id),device:staged.has(t.id)})[f.storage])return false;
+   if(f.storage&&!({Essentials:t.essential,'400-sound collection':t.travel,saved:local(t),web:!local(t),used:used.has(t.id),device:staged.has(t.id)})[f.storage])return false;
    if(related==='recent'&&!p.recent.includes(t.id)||related?.seed?.id===t.id)return false;
    const title=[t.title,t.original,t.pack,t.artist,t.instrument,t.bpm,t.group,t.genres,t.mood,t.type,note(t)].join(' ').toLowerCase().replaceAll('♯','#');
    return query.every(word=>title.includes(word))
@@ -415,7 +415,7 @@ export function crates(api){
   const [a,b]=key.split(':'),i=+b;
   switch(a){
    case 'tab':switchTab(b);break;
-   case 'pack':if(['Essentials','Travel','Full Library'].includes(b)){focus('');filters.storage=b==='Full Library'?'':b;expanded=true;browser()}else focus(b);break;
+   case 'pack':if(['Essentials','400-sound collection','Full Library'].includes(b)){focus('');filters.storage=b==='Full Library'?'':b;expanded=true;browser()}else focus(b);break;
    case 'remove':case 'download':await cachePack(b,a==='remove');break;
    case 'replay':play();show();break;
    case 'settings':settings=!settings;browser();break;
