@@ -36,7 +36,7 @@ let ctx,node,startup,preview,stream,mic,source='App mix',channel=0,device='',rec
 let access,hw=new Bank(),tracks=[],active=1,cond=null,bpm=0,waiting=false,clock=0,lastClock=0,lastPulse=0,beatAt=0,externalRun=false;
 let hideTimer,held=new Map(),notes=new Map(),inputs=new Map(),condKeys=[],hold=false,chord=null,keys=new Map(),slicePage=0;
 const slot=()=>s.bank*16+s.sel, pad=()=>s.pads[slot()],take=i=>takes.find(t=>t.id===s.pads[i]?.take);
-const free=()=>Array.from({length:64},(_,i)=>(i+16*s.bank)%64).find(i=>model.emptyPad(s.pads[i]));
+const free=()=>Array.from({length:64},(_,i)=>(i+16*s.bank)%64).find(i=>!s.pads[i].soundLock&&model.emptyPad(s.pads[i]));
 function tell(text){
  (sheet.open?sheet:document.body).append(notice);notice.textContent=text;
  clearTimeout(hideTimer);hideTimer=setTimeout(()=>notice.textContent='',3600)
@@ -545,19 +545,128 @@ function options(){
  <p>Direct COND uses root position and up to four notes. Set key and scale on the FM-1 when connected.</p>${btn('panic','Stop held notes')}`,'options')
 }
 
-function banks(library=true){return `<div class="row bank">${library?btn('samples','Samples','orange'):''}${list(4,k=>btn('bank:'+k,letters[k],k===s.bank?'mint':''))}${tab===4?'':btn('move',moving?'Done':moveIcon+'Move',moving?'on':'','aria-label="'+(moving?'Finish arranging pads':'Move or copy pads')+'"')}</div>`}
+const bankNames=['Drums','Groove','Melodic','Inspiration'];
+// Reserve negative numeric IDs for immutable catalog audio. Recordings use auto-increment.
+const jamId=t=>-1-parseInt(t.sha256.slice(0,12),16);
+async function jamPool(){
+ if(!catalog.length)catalog=await loadCatalog();
+ if(navigator.onLine&&!window.travelSounds)return catalog;
+ await soundsUI.refreshCache(false);
+ const saved=new Set(await db.takeKeys());
+ return catalog.filter(t=>soundsUI.local(t)||saved.has(jamId(t)))
+}
+async function prepareJam(state){
+ const pool=await jamPool().catch(()=>[]);
+ if(!pool.length)return;
+ state.jamStyle=['House','Hip-Hop','R&B','Jazz','Ambient','Funk','Organic House'][Math.floor(Math.random()*7)];
+ const plan=library.jamPlan(pool,state.jamStyle,new Set(),state.pads.keys());
+ for(const [i,t] of plan)state.pads[i].pendingSound=t.id
+}
+async function jamTake(t){
+ const id=jamId(t),cached=await db.get('takes',id);
+ if(cached){
+  if(cached.sourceId!==t.id)throw Error('Sample ID conflict');
+  return cached
+ }
+ const clip=await soundsUI.audio(t);
+ const item={...clip,id,name:t.title,folder:t.pack,tags:t.genres.join(', '),sourceId:t.id,jam:true,
+  root:t.root||60,pitched:!!t.root,analyzed:!!t.root,loop:!!t.bars,bars:t.bars,bpm:t.bpm,
+  cuts:t.bars?dsp.evenSlices(0,clip.end,t.bars===1?16:t.bars*4):[0]};
+ await db.put('takes',item);
+ return item
+}
+async function loadJam(plan){
+ const ready=new Map(),queue=[...plan];
+ async function worker(){
+  while(queue.length){
+   const [i,t]=queue.shift();
+   try{ready.set(i,await jamTake(t))}catch{/* Keep the original pad on failure. */}
+  }
+ }
+ await Promise.all(Array.from({length:4},worker));
+ return ready
+}
+function putJam(p,t,items){
+ if(!items.some(x=>x.id===t.id))items.push(t);
+ delete p.pendingSound;
+ Object.assign(p,{jamSlot:true,take:t.id,slice:null,mode:t.loop?'Loop':'One Shot',sync:t.loop,auto:false,bpm:t.bpm||120})
+}
+// Loading is part of creation, even when the player starts editing during download.
+let filling;
+function startJam(){filling=safe(fillJam)()}
+async function fillJam(){
+ const state=s;
+ for(let bank=0;bank<4;bank++){
+  const plan=new Map();
+  for(let i=bank*16;i<(bank+1)*16;i++){
+   const id=state.pads[i].pendingSound;
+   if(id){
+    const t=catalog.find(x=>x.id===id);
+    if(t)plan.set(i,t)
+   }
+  }
+  if(!plan.size)continue;
+  const ready=await loadJam(plan);
+  if(s!==state)return;
+  for(const [i,t] of ready){
+   const pending=p=>p.pendingSound===t.sourceId&&!p.take;
+   if(pending(s.pads[i]))putJam(s.pads[i],t,takes);
+   for(const frame of [baseline,...undo,...redo]){
+    const p=frame.state.pads[i];
+    if(pending(p))putJam(p,metadata([t])[0],frame.clips)
+   }
+  }
+  sync();save(false,true);
+  if(s.bank===bank&&!held.size)render();
+  if(ready.size<plan.size)tell('Some sounds unavailable. Reopen online to retry.')
+ }
+}
+let rolling=false;
+async function rollSounds(single){
+ if(rolling||recording)return tell('Finish the current operation first.');
+ const state=s,bank=s.bank,selected=slot();
+ const targets=state.pads.map((p,i)=>({p,i})).filter(({p,i})=>(single?i===selected:i>>4===bank)&&!p.soundLock);
+ if(!targets.length)return tell('Unlock a pad first.');
+ rolling=true;
+ try{
+  const pool=await jamPool();
+  if(state!==s)return;
+  const used=new Set(s.pads.map((p,i)=>p.pendingSound||take(i)?.sourceId));
+  const plan=library.jamPlan(pool,s.jamStyle,used,targets.map(x=>x.i));
+  const ready=await loadJam(plan);
+  if(state!==s||recording)return;
+  let changed=0;
+  for(const {p,i} of targets){
+   const t=ready.get(i);
+   if(!t||s.pads[i]!==p||p.soundLock)continue;
+   post('kill',{i});putJam(p,t,takes);changed++
+  }
+  if(changed){
+   takes=takes.filter(t=>!t.jam||s.preview===t.id||s.pads.some(p=>p.take===t.id));
+   change()
+  }
+  tell(changed?changed+' / '+targets.length+' sounds replaced · '+bankNames[bank]:'No alternative sounds available.')
+ }finally{rolling=false}
+}
+function jamMenu(){
+ const locked=pad().soundLock;
+ open(letters[s.bank]+' · '+bankNames[s.bank],`<p>${label(slot())} · ${padName(slot())}</p>
+ <div class="row">${btn('soundLock',locked?'Unlock':'Lock',locked?'mint':'')}${btn('randomPad','Random Pad','',locked?'disabled':'')}${btn('randomBank','Random Bank','primary')}</div>
+ <p>◆ Locked pads keep their sounds. Patterns stay in place. Undo restores the previous sounds.</p>`,'jam')
+}
+function banks(library=true){return `<div class="row bank">${library?btn('samples','Samples','orange'):''}${list(4,k=>btn('bank:'+k,letters[k],k===s.bank?'mint':''))}${tab===4?'':btn('jam','⚄','','aria-label="Random sounds and pad lock"')}${tab===4?'':btn('move',moving?'Done':moveIcon+'Move',moving?'on':'','aria-label="'+(moving?'Finish arranging pads':'Move or copy pads')+'"')}</div>`}
 function padName(i){
- const p=s.pads[i],t=take(i);return t?esc(t.name)+(p.slice!=null?' · '+(p.slice+1):''):'Empty'
+ const p=s.pads[i],t=take(i);return t?esc(t.name)+(p.slice!=null?' · '+(p.slice+1):''):p.pendingSound?'Loading…':'Empty'
 }
 function pads(remote){
  const t=remote?track():null,count=t?.engine===8?11:t?.engine===7?Math.max(0,Math.min(16,t.count-slicePage*16)):16;
  return `<div class="grid pads">${list(count,j=>{
   const k=count===16?(3-(j>>2))*4+j%4:j,i=s.bank*16+k,p=s.pads[i];
   const title=!remote?(tab===1&&p.slice!=null?'Slice '+(p.slice+1):padName(i)):t?.engine===8?kit[k]:t?.engine===7?'Slice '+(slicePage*16+k+1):L.noteName(padNote(k));
-  return `<button data-pad="${i}" style="--t:${colors[k%4]}" class="pad ${remote||p.take?'loaded':''} ${slot()===i||from===i?'selected':''}"><small>${remote?'N '+padNote(k):label(i)}</small><b>${remote||p.take?title:'＋'}</b><small>${remote?s.layer?padName(i):'FM-1':p.take?p.mute?'Muted':p.mode:''}</small></button>`
+  return `<button data-pad="${i}" style="--t:${colors[k%4]}" class="pad ${remote||p.take?'loaded':''} ${slot()===i||from===i?'selected':''}"><small>${remote?'N '+padNote(k):(p.soundLock?'◆ ':'')+label(i)}</small><b>${remote||p.take||p.pendingSound?title:'＋'}</b><small>${remote?s.layer?padName(i):'FM-1':p.take?p.mute?'Muted':p.mode:''}</small></button>`
  })}</div>`
 }
-const destination=()=>model.emptyPad(pad())?slot():free();
+const destination=()=>model.emptyPad(pad())&&!pad().soundLock?slot():free()??(model.replaceable(pad())?slot():null);
 const targetName=()=>destination()==null?'Full':label(destination());
 function sampleFocus(){
  const t=take(slot());
@@ -1057,8 +1166,8 @@ async function saveEdit(){
  if(!edit.name.trim())throw Error('Enter a take name.');
  const removed=s.pads.flatMap((p,i)=>p.take===edit.id&&p.slice!=null&&p.slice>=edit.cuts.length?[label(i)]:[]);
  if(removed.length&&!confirm('These slices no longer exist. Clear '+removed.join(', ')+' and their steps?'))throw Error('Edit canceled. Keep the slices or save a separate copy.');
- takes[takes.findIndex(t=>t.id===edit.id)]={...edit,cuts:[...edit.cuts]};
- s.pads.forEach((p,i)=>{if(p.take===edit.id){post('kill',{i});if(p.slice!=null&&p.slice>=edit.cuts.length)setSlot(i,fresh())}});
+ takes[takes.findIndex(t=>t.id===edit.id)]={...edit,jam:false,cuts:[...edit.cuts]};
+ s.pads.forEach((p,i)=>{if(p.take===edit.id){delete p.jamSlot;post('kill',{i});if(p.slice!=null&&p.slice>=edit.cuts.length)setSlot(i,fresh())}});
  change()
 }
 function stopWave(){
@@ -1255,6 +1364,9 @@ async function bankAction(a,i){
  await hardware()
 }
 async function exportSession(){
+ const owner=s;
+ await filling;
+ if(owner!==s)return;
  const image=s.image?(await db.get('images',s.image)).bytes:new Uint8Array();
  const meta=JSON.stringify({version:2,imageLength:image.byteLength,s,takes:takes.map(({samples,...t})=>({...t,count:samples.length}))});
  const header=new TextEncoder().encode(meta);
@@ -1526,6 +1638,9 @@ document.addEventListener('click',safe(async e=>{
   case 'oct':release();if(layout()==='Pads')s.base=clamp(s.base+12*i,0,112);else s.octave=clamp(s.octave+i,0,6);change();break;
   case 'hold':hold=!hold;if(!hold)endChord();el.classList.toggle('on',hold);break;
   case 'slicePage':release();slicePage=i;render();break;
+  case 'jam':jamMenu();break;
+  case 'soundLock':pad().soundLock=!pad().soundLock;close();change();break;
+  case 'randomPad':case 'randomBank':close();await rollSounds(a==='randomPad');break;
   case 'bank':
    release();s.bank=i;s.sel=Math.max(0,s.pads.slice(i*16,i*16+16).findIndex(p=>p.take));change();break;
   case 'move':
@@ -1698,13 +1813,14 @@ async function init(){
  const stored=localStorage.getItem('loom-v1');
  const current=await db.get('projects',Number(localStorage.getItem('loom-current'))||0);
  if(current){s=model.extend(current.state);takes=await hydrate(current.clips);projectId=current.id}
- else{takes=(await db.all('takes')).reverse();if(stored)s=model.extend({...defaults(),...JSON.parse(stored)});projectId=await db.put('projects',snapshot());localStorage.setItem('loom-current',projectId)}
+ else{takes=(await db.all('takes')).filter(t=>t.id>0).reverse();if(stored)s=model.extend({...defaults(),...JSON.parse(stored)});projectId=await db.put('projects',snapshot());localStorage.setItem('loom-current',projectId)}
  s.target=0;s.layer=false;s.layout='Auto';
  catalog=await catalogReady;
  if(!catalog.length&&!window.travelSounds)tell('Sample catalog unavailable. Local projects still work. Open Samples to retry.');
  for(let i=0;i<64;i++)if(s.pads[i].take!=null&&!take(i))s.pads[i]=fresh();
  if(!current&&!stored&&takes.length&&!s.pads.some(p=>p.take))takes.slice(0,16).forEach((t,i)=>assign(t,i));
- baseline=snapshot();save();render();
+ if(!current&&!stored&&!takes.length)await prepareJam(s);
+ baseline=snapshot();save();render();startJam();
 
 }
 
@@ -1750,7 +1866,7 @@ async function switchProject(data,audioData){
  const id=data.id??await db.put('projects',{state:data.state,clips:data.clips,at:Date.now()});
  localStorage.setItem('loom-current',id);
  resetPlayback();post('project');projectId=id;takes=next;s=model.extend(structuredClone(data.state));
- s.target=0;s.layer=false;s.layout='Auto';undo=[];redo=[];baseline=snapshot();close();go(0);change()
+ s.target=0;s.layer=false;s.layout='Auto';undo=[];redo=[];baseline=snapshot();close();go(0);change();startJam()
 }
 async function travelHistory(dir){
  if(recording||running)return tell('Stop playback and recording to change history.');
@@ -1760,7 +1876,7 @@ async function travelHistory(dir){
  (dir==='undo'?redo:undo).push(snapshot());stack.pop();resetPlayback();s=structuredClone(frame.state);takes=clips;
  bar=Math.min(page,Math.ceil(s.length/16)-1);arrPage=view;
  if(!hw.link)s.target=0;
- baseline=snapshot();close();change();tell(dir==='undo'?'Undone':'Redone')
+ baseline=snapshot();close();change();startJam();tell(dir==='undo'?'Undone':'Redone')
 }
 const textField=(key,label,value)=>field(label,`<input data-set="${key}" maxlength="100" value="${esc(value||'')}">`);
 const projectRow=(x,version=false)=>{
@@ -2590,8 +2706,8 @@ async function studioAction(a,b,c,i,el){
   }
   case 'newProject':case 'duplicate':{
    const next=a==='newProject'?{state:model.extend(defaults()),clips:[]}:snapshot();
-   if(a==='duplicate')next.state.title+=' copy';
-   await switchProject(next);await projects();break
+   if(a==='duplicate')next.state.title+=' copy';else await prepareJam(next.state);
+   await switchProject(next);if(a==='duplicate')await projects();break
   }
   case 'checkpoint':await db.put('versions',{...snapshot(),owner:projectId,at:Date.now()});await projects();break;
   case 'version':case 'openProject':{

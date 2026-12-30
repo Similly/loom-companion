@@ -51,3 +51,17 @@ test('ZIP exchange preserves metadata and detects damaged audio',async()=>{
  new Uint8Array(b)[36]^=1;
  await assert.rejects(lib.unzip(b),/Damaged/)
 });
+
+test('jam banks keep pad roles and avoid duplicates across the project',()=>{
+ const plan=lib.jamPlan(items,'House',new Set(),Array.from({length:64}).keys());
+ assert.equal(new Set([...plan.values()].map(t=>t.id)).size,64);
+ assert.match(plan.get(0).instrument,/kick/i);
+ assert.match(plan.get(2).instrument,/snare/i);
+ assert.equal(plan.get(16).group,'Breaks');
+ assert.equal(plan.get(32).group,'Bass');
+ assert.equal(plan.get(48).group,'Vocals');
+ const used=new Set([...plan.values()].map(t=>t.id));
+ const next=lib.jamPlan(items,'House',new Set(used),[32]).get(32);
+ assert.equal(next.group,'Bass');assert.ok(!used.has(next.id));
+ assert.equal(lib.jamPlan([next],'Jazz',new Set(),[1,2,3]).size,1)
+});

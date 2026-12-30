@@ -66,3 +66,4 @@ export const put = (store, rec) => run(store, "readwrite", (s) => s.put(rec));
 export const del = (store, id) => run(store, "readwrite", (s) => s.delete(id));
 
 export const get = (store, id) => run(store,"readonly",s=>s.get(id));
+export const takeKeys = () => run("takes","readonly",s=>s.getAllKeys());

@@ -143,3 +143,28 @@ export async function unzip(buf){
  }
  return files
 }
+
+// Pad numbers run from the bottom left. Keep the same playing positions across projects.
+const jamRoles=[
+ [/kick/i,/kick/i,/snare/i,/clap/i,/closed hat|hat closed|hi hat 1/i,/open hat|hat open|hi hat 2/i,/shaker|maraca|cabasa/i,/rim/i,
+ /low tom|tom lo/i,/high tom|tom hi/i,'Percussion','Percussion',/crash|cymbal/i,/ride/i,'Adlibs',/zap|reverse|fx/i],
+ ['Breaks','Breaks','Breaks','Breaks','Percussion','Percussion','Percussion','Percussion','Beatbox','Beatbox','Beatbox','Beatbox',/shaker|maraca|cabasa/i,'Percussion','Beatbox','Breaks'],
+ ['Bass','Bass','Bass','Bass','Keys','Keys','Keys','Keys','Guitar','Guitar','Guitar','Guitar','Mallets','Mallets','Orchestra','Orchestra'],
+ ['Vocals','Vocals','Soul','Soul','Scat','Scat','Choir','Choir','Adlibs','Adlibs','Preach','Preach','Vocals','Beatbox','Adlibs','Scat']
+];
+export function jamPlan(pool,style,used,indices){
+ const plan=new Map();
+ for(const i of indices){
+  const bank=i>>4,role=jamRoles[bank][i%16];
+  let best,high=-Infinity;
+  for(const t of pool){
+   if(used.has(t.id))continue;
+   const exact=typeof role==='string'?t.group===role:role.test(t.instrument);
+   const related=jamRoles[bank].includes(t.group)||(bank===0&&t.group==='Drums');
+   const score=(exact?4:related?2:0)+Math.random()+(t.genres?.includes(style)?.55:0);
+   if(score>high){best=t;high=score}
+  }
+  if(best){used.add(best.id);plan.set(i,best)}
+ }
+ return plan
+}

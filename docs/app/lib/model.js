@@ -52,12 +52,18 @@ export function curve(type,n,a,b,grid=1){
  })
 }
 export const emptyPad=p=>!p.take&&!p.steps.some(row=>Object.keys(row).length);
+export const replaceable=p=>p.jamSlot&&!p.soundLock&&!p.steps.some(row=>Object.keys(row).length);
 export function destinations(pads,bank,n){
  const order=Array.from({length:64},(_,i)=>(bank*16+i)%64);
- const empty=i=>emptyPad(pads[i]);
+ const empty=i=>!pads[i].soundLock&&emptyPad(pads[i]);
  for(let i=0;i<64;i+=16)if(order.slice(i,i+16).every(empty))return order.slice(i,i+n);
  const free=order.filter(empty);
- return free.length>=n?free.slice(0,n):[]
+ if(free.length>=n)return free.slice(0,n);
+ // An untouched starter pad can also host a kit or a slice. Prefer a contiguous bank.
+ const available=i=>empty(i)||replaceable(pads[i]);
+ for(let i=0;i<64;i+=16)if(order.slice(i,i+n).every(available))return order.slice(i,i+n);
+ const candidates=order.filter(available);
+ return candidates.length>=n?candidates.slice(0,n):[]
 }
 // Keep the lowest voice within a tritone of the first chord, even across loops.
 export function smoothNotes(notes,previous,anchor){

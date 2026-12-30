@@ -65,3 +65,10 @@ test('variation respects independent cycles, inactive steps and source locks',()
  assert.deepEqual(Object.keys(p.steps[3]),['4','12']);
  assert.ok(Object.keys(m.vary(s,'Fill',1,0).rows[0]).length>2)
 });
+
+test('bulk loads skip locked and sequenced starter pads',()=>{
+ const pads=Array.from({length:64},()=>({take:1,jamSlot:true,steps:m.sequence()}));
+ pads[0].soundLock=true;pads[16].steps[0][1]={};
+ assert.equal(m.destinations(pads,0,16)[0],32);
+ assert.ok(!m.replaceable(pads[0])&&!m.replaceable(pads[16]))
+});

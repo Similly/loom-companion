@@ -22,6 +22,67 @@ const server=http.createServer((req,res)=>{
  const wait=ms=>p.waitForTimeout(ms);
  const fn=fs.readFileSync('web/tests/fake-fm1.mjs','utf8').replace(/import .*;/,'').replaceAll('export ','');
  try{
+ if(!live){
+  const jam=await b.newPage({viewport:{width:375,height:667},isMobile:true,hasTouch:true});
+  jam.on('pageerror',e=>errors.push(e.message));
+  const hit=async a=>(await jam.locator('dialog[open]').count()?jam.locator('dialog[open]'):jam).locator('[data-do="'+a+'"]').first().click({timeout:5000});
+  const read=async()=>jam.evaluate(async()=>{
+   const db=await import('./lib/idb.js');
+   return (await db.get('projects',+localStorage.getItem('loom-current')))?.state.pads
+  });
+  async function complete(){
+   for(let retry=0;retry<120;retry++){
+    const pads=await read();
+    if(pads?.every(p=>p.take))return pads.map(p=>p.take);
+    await jam.waitForTimeout(100)
+   }
+   throw Error('Banks did not load')
+  }
+  await jam.goto('http://127.0.0.1:8921/app/');
+  const initial=await complete();
+  assert.equal(new Set(initial).size,64);
+  await hit('tab:1');
+  assert.ok(await jam.locator('main').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1));
+  await hit('jam');await hit('soundLock');
+  await hit('jam');await hit('randomBank');
+  await jam.locator('#notice').filter({hasText:'15 / 15'}).waitFor({timeout:6000});
+  const rolled=await complete();
+  assert.equal(rolled[0],initial[0]);assert.deepEqual(rolled.slice(16),initial.slice(16));
+  assert.ok(rolled.slice(1,16).every((id,i)=>id!==initial[i+1]));
+  await hit('more');await hit('undo');await jam.getByText('Undone',{exact:true}).waitFor();assert.deepEqual(await complete(),initial);
+  await hit('more');await hit('redo');await jam.getByText('Redone',{exact:true}).waitFor();assert.deepEqual(await complete(),rolled);
+  await jam.context().setOffline(true);await jam.reload();
+  assert.deepEqual(await complete(),rolled);assert.ok((await read())[0].soundLock);
+  await jam.context().setOffline(false);
+  await hit('projects');await hit('duplicate');await jam.locator('[data-do^="openProject:"]').nth(1).waitFor();await hit('close');
+  assert.deepEqual(await complete(),rolled);assert.ok((await read())[0].soundLock);
+  await hit('bank:2');await hit('jam');await hit('randomPad');
+  await jam.locator('#notice').filter({hasText:'1 / 1'}).waitFor({timeout:6000});
+  assert.notEqual((await complete())[32],rolled[32]);
+  await hit('projects');await hit('newProject');
+  await jam.locator('dialog[open]').waitFor({state:'hidden'});
+  assert.notDeepEqual(await complete(),rolled);
+  assert.ok(!(await read())[0].soundLock);
+  await hit('projects');await hit('openProject:1');
+  await jam.locator('dialog[open]').waitFor({state:'hidden'});
+  assert.deepEqual(await complete(),rolled);
+  jam.on('dialog',d=>d.accept());
+  await hit('projects');
+  const [backup]=await Promise.all([jam.waitForEvent('download'),hit('exportSession')]);
+  const [picker]=await Promise.all([jam.waitForEvent('filechooser'),hit('restoreSession')]);
+  await picker.setFiles(await backup.path());
+  await jam.locator('dialog[open]').waitFor({state:'hidden',timeout:6000});
+  assert.ok((await read())[0].soundLock);
+  assert.equal(new Set(await complete()).size,64);
+  await jam.context().setOffline(true);
+  await hit('projects');await hit('newProject');
+  await jam.locator('dialog[open]').waitFor({state:'hidden'});
+  assert.equal(new Set(await complete()).size,64);
+  await jam.close();
+  console.log('Random banks, locks, history and offline reload OK');
+  // Exercise migration of a pre-existing empty session in the remaining workflows.
+  await p.addInitScript(()=>localStorage.setItem('loom-v1','{}'));
+ }
  await p.goto((live?'https://similly.github.io/loom-companion/app/':'http://127.0.0.1:8921/app/'));
  if(!live){
   await p.waitForFunction(()=>navigator.serviceWorker.controller);
@@ -344,6 +405,6 @@ const server=http.createServer((req,res)=>{
  await click('samples');await click('sample:817609-1');
  await p.locator('[data-do="use:chop"]').waitFor();console.log('offline OK');
  assert.equal(errors.length,0);
- }catch(e){console.error(e.message.slice(0,400),await p.locator('body').innerText().then(x=>x.slice(-330)));await shot('error');process.exitCode=1}
+ }catch(e){console.error(e.stack.slice(-400),await p.locator('body').innerText().then(x=>x.slice(-330)));await shot('error');process.exitCode=1}
  finally{await b.close();server.close()}
 })()
