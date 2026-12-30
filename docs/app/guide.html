@@ -2,6 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LOOM-8 · Companion &amp; LOOM-8 · User guide</title>
+<link rel="icon" href="icon.png">
 <style>
 *{box-sizing:border-box}html{scroll-padding-top:90px}body{margin:0;background:#f6f4ed;color:#1b1b19;font:17px/1.6 system-ui,sans-serif}
 a{color:inherit;text-underline-offset:4px}header{background:#191a18;color:white;position:sticky;top:0;z-index:2}
@@ -115,9 +116,13 @@ output{grid-column:1/-1;color:#ffbf90;font-size:20px;font-weight:700}
 <p lang="en"><strong>1. Prepare.</strong> Verify the model and firmware before proceeding. Stop playback, save on the device and set <strong>GLO → SEL → SETTINGS → USB PORT</strong> to standard. Back up projects, presets and samples externally and verify the files. Close other MIDI apps and backup tabs.</p>
 <p lang="de"><strong>2. Aktualisieren.</strong> Mit einem USB-Datenkabel direkt am Computer anschließen. Den Web-Installer in Desktop-Chrome oder Edge öffnen. Er prüft Paket und Ressourcen. Modell und Sicherung bestätigen, MIDI inklusive SysEx erlauben und das richtige Gerät auswählen. Während Update, Neustart und Ressourcentransfer Strom und USB angeschlossen lassen.</p>
 <p lang="en"><strong>2. Update.</strong> Connect directly to a computer with a USB data cable. Open the web installer in desktop Chrome or Edge. It checks the package and resources. Confirm the model and backup, grant MIDI including SysEx and select the correct device. Keep power and USB connected through update, restart and resource transfer.</p>
-<a href="../install/">Companion firmware installer ↗</a> · <a href="../#rueckweg">Recovery ↗</a> · <a href="https://charlesvestal.github.io/fm1-loom/backup/">Backup ↗</a>
+<a href="../install/">Companion firmware installer ↗</a> · <a href="#recovery">Recovery ↓</a> · <a href="https://charlesvestal.github.io/fm1-loom/backup/">Backup ↗</a>
 <p lang="de"><strong>3. Prüfen.</strong> Unter SETTINGS die Versionsanzeige mit der Version im Installer vergleichen und USB RETURN kontrollieren. Zuerst ein gesichertes Testprojekt laden und eine Seite im Editor lesen. Für die Rückkehr zur Originalfirmware vorher erneut sichern.</p>
 <p lang="en"><strong>3. Verify.</strong> In SETTINGS compare VERSION with the release shown in the installer and check USB RETURN. Start with a backed-up test project and read a page in the editor. Take a new backup before returning to stock firmware.</p>
+<div id="recovery">
+<p lang="en"><strong>Return to standard LOOM-8.</strong> Save your project and make a fresh backup. Keep the backup from before the Companion update. Use the <a href="https://charlesvestal.github.io/fm1-loom/install/">original LOOM-8 installer</a> for your model.</p>
+<p lang="de"><strong>Zurück zu Standard-LOOM-8.</strong> Speichere dein Projekt und erstelle ein aktuelles Backup. Behalte auch das Backup von vor dem Companion-Update. Nutze den <a href="https://charlesvestal.github.io/fm1-loom/install/">Original-Installer</a> für dein Modell.</p>
+</div>
 </section>
 <section id="connect" data-de="Studio einrichten" data-en="Studio setup"><small>07 / 60 · <span lang="de">Studio einrichten</span><span lang="en">Studio setup</span></small><h2><span lang="de">USB, Audio und MIDI</span><span lang="en">USB, audio and MIDI</span></h2>
 <p lang="de">Am iPhone die Seite für USB-MIDI im <strong>MIDIWeb Browser</strong> öffnen. Safari eignet sich für die lokalen Funktionen. Am Computer einen Browser mit Web MIDI und SysEx nutzen. Ein reines Ladekabel überträgt keine Daten.</p>
@@ -705,6 +710,15 @@ output{grid-column:1/-1;color:#ffbf90;font-size:20px;font-weight:700}
 <p lang="en"><strong>No free pages or lanes.</strong> Memory is shared across patterns. After backing up, inspect unused data on the device or switch projects. <strong>Save failed</strong> or missing confirmation leaves the saved state uncertain. Check the device and slot and read again before another write.</p>
 </section>
 <section id="checks" data-de="Fehlerhilfe" data-en="Troubleshooting"><small>60 / 60 · <span lang="de">Fehlerhilfe</span><span lang="en">Troubleshooting</span></small><h2><span lang="de">Fehler systematisch eingrenzen</span><span lang="en">Isolate a problem step by step</span></h2>
+<p lang="en"><strong>Silent hi-hat.</strong> Play the pad manually. Check the active pattern, Hat steps and pad mute in Mix. If Next bar appears, wait for the downbeat. Tap One on the downbeat if prompted.</p>
+<p lang="de"><strong>Hi-Hat bleibt stumm.</strong> Spiele das Pad direkt. Prüfe das aktive Pattern, die Hat-Steps und Mute in Mix. Warte bei Next bar auf den Taktanfang. Tippe bei Aufforderung auf der Eins auf One.</p>
+<p lang="en"><strong>Double triggers.</strong> For clock only, set MIDI input to Off. Otherwise select a dedicated channel and check Layer app samples.</p>
+<p lang="de"><strong>Doppelte Auslösung.</strong> Für reine Clock-Synchronisation stelle MIDI input auf Off. Wähle sonst einen eigenen Kanal und prüfe Layer app samples.</p>
+<p lang="en"><strong>Sound still on iPhone.</strong> Check USB RETURN and the audio route. Disconnect Bluetooth headphones, reconnect USB and reopen Studio. Try a powered hub if a power warning appears.</p>
+<p lang="de"><strong>Ton noch am iPhone.</strong> Prüfe USB RETURN und die Audioausgabe. Trenne Bluetooth-Kopfhörer, verbinde USB erneut und öffne Studio wieder. Probiere bei einer Stromwarnung einen aktiven Hub.</p>
+<p lang="en"><strong>Installer cannot find the FM-1.</strong> Before updating, check the USB data cable, allow MIDI including SysEx in desktop Chrome or Edge and close other MIDI tabs. During an update keep power and USB connected and follow the installer status.</p>
+<p lang="de"><strong>Installer findet den FM-1 nicht.</strong> Prüfe vor dem Update das USB-Datenkabel, erlaube in Chrome oder Edge am Computer MIDI inklusive SysEx und schließe andere MIDI-Tabs. Lass während des Updates Strom und USB angeschlossen und beachte den Installer-Status.</p>
+
 <p lang="de"><strong>Gerät sichtbar, Editor leer.</strong> Stoppe Wiedergabe und Aufnahme, schließe Dialoge am Gerät und kontrolliere den geladenen Projektslot. Lässt sich eine Note spielen, funktioniert bereits ein Teil der MIDI-Verbindung. Prüfe gesondert SysEx, Companion-Firmware und konkurrierende Tabs. Dann Reload verwenden.</p>
 <p lang="en"><strong>Device visible, editor empty.</strong> Stop playback and recording, dismiss prompts on the unit and check the loaded project slot. A playable note confirms part of the MIDI connection. Check SysEx, Companion firmware and competing tabs separately. Then use Reload.</p>
 <p lang="de"><strong>Edited bleibt stehen.</strong> Sichere die gewünschten Änderungen als Notiz. Wenn sich der Slot, die Engine oder die gelesenen Daten zwischenzeitlich geändert haben, lade neu und vergleiche vor einem erneuten Schreibversuch. Save to FM-1 sichert das aktuelle Hardware-Projekt einschließlich anderer offener Geräteänderungen. Verified bezieht sich auf das zurückgelesene Objekt.</p>
