@@ -40,6 +40,24 @@ const server=http.createServer((req,res)=>{
   }
   await jam.goto('http://127.0.0.1:8921/app/');
   const initial=await complete();
+  const geometry=()=>jam.locator('.pads .pad').evaluateAll(pads=>pads.map(p=>{
+   const {x,y,width,height}=p.getBoundingClientRect();
+   const style=getComputedStyle(p);
+   return [x,y,width,height,style.padding,style.fontSize,style.justifyContent,...[...p.children].map(c=>getComputedStyle(c).display)]
+  }));
+  for(const [width,height] of [[375,600],[375,667],[390,750],[430,932],[667,375],[844,390],[390,844]]){
+   await jam.setViewportSize({width,height});
+   await jam.waitForTimeout(100);
+   const playPads=await geometry();
+   assert.ok(playPads[0][3]>=44);
+   if(process.env.SCREENSHOTS)await jam.screenshot({path:'DerivedData/web-play-'+width+'-'+height+'.png'});
+   assert.equal(playPads.length,16);
+   assert.ok(await jam.locator('main').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),'Play fits '+width);
+   await hit('jam');
+   assert.deepEqual(await geometry(),playPads);
+   await hit('jam')
+  }
+  await jam.setViewportSize({width:375,height:667});
   assert.equal(new Set(initial).size,64);
   await hit('tab:1');
   assert.ok(await jam.locator('main').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1));

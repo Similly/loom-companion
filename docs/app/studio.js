@@ -630,11 +630,11 @@ function leaveJam(){
 }
 function jamView(){
  const lock=jam.lock;
- return `<section class="jamDeck">
+ return `<section class="padDeck jamDeck">
  <div class="row bank">${list(4,k=>btn('bank:'+k,letters[k],k===s.bank?'mint':''))}<strong>${diceIcon}Random</strong>${btn('jam','Done','mint')}</div>
  <div class="row jamModes">${btn('randomPad',diceIcon+'Random Pad',lock?'':'primary','aria-pressed="'+!lock+'"')}${btn('soundLock',lockIcon+'Lock',lock?'mint':'','aria-pressed="'+lock+'"')}</div>
- <small>${lock?'Tap pads to lock or unlock': 'Tap to swap and listen · Hold to lock or unlock'}</small>
  ${pads(false)}
+ <small>${lock?'Tap pads to lock or unlock': 'Tap to swap and listen · Hold to lock or unlock'}</small>
  <div class="row jamActions">${btn('randomBank',diceIcon+'Randomize Bank','grow primary')}${btn('jamUndo','↶ Undo','','aria-label="Undo last sound change"'+(jam.history.length?'':' disabled'))}</div>
  </section>`
 }
@@ -852,7 +852,7 @@ function play(){
  }
  if(layered()&&(layoutName==='Pads'||!landscape.matches))html+=`<div class="row">${btn('assign',label(slot())+' · '+padName(slot())+' ⌄','grow ell','id="choice"')}${btn('edit','Chop','orange')}${s.target?btn('samples','Samples','orange'):''}${btn('openSteps','Steps','orange')}</div>`;
  if(!focused()&&!widePlay())html+='<div class="row">'+btn('progression','Progression','grow')+(layered()?btn('live',live?'● Armed':'● Pad REC',live?'on':'orange'):btn(cond?'cond':'instruments','Routing','orange'))+'</div>';
- return html
+ return !s.target&&layoutName==='Pads'?`<section class="padDeck">${html}</section>`:html
 }
 let matrixFull=false, followBar=false;
 function seq(){

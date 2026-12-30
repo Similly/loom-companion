@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-const version='loom-studio-v26-random-mode';
+const version='loom-studio-v27-shared-pads';
 const shell=['./','./index.html','./guide.html','./studio.js','./engine.js','./style.css','./manifest.webmanifest','./icon.png',
  './preview/worker.js','./preview/render.js','./preview/app.wasm','./lib/library.js','./lib/crates.js','./lib/device.js','./lib/editor.js','./lib/backup.js','./lib/model.js','./lib/dsp.js','./lib/fm1.js','./lib/loom_samples.js','./lib/fm1ports.js','./lib/idb.js','./lib/waveform.js','./samples/index.json'];
 const sounds='loom-clips-v1';
