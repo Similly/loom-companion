@@ -453,6 +453,37 @@ body:has(.beatDesk)>#notice{inset:max(8px,env(safe-area-inset-top)) 12px auto;wi
 #fmName{width:100%}
 .fmHistory>summary,.fmCopy summary{cursor:pointer;color:var(--g);padding:8px 0;font-weight:600}
 .fmCopy summary{font-size:14px}
+
+/* The random workspace uses the same pad grid and numbering on Play and Sample. */
+.bank .diceButton,.jamDeck button:not(.pad),.jamDeck strong{display:flex;align-items:center;justify-content:center;gap:6px}
+.bank .diceButton{padding:3px}
+.bank .diceButton svg,.jamDeck strong svg{width:26px;height:26px}
+.jamDeck{display:grid;height:100%;gap:8px;grid-template-rows:auto auto auto minmax(180px,1fr) auto}
+.jamDeck strong{color:var(--o);padding:0 6px}
+.jamDeck>small{text-align:center;color:var(--dim)}
+.jamDeck button:not(.pad){min-height:42px}
+.jamDeck button svg{width:21px;height:21px}
+.jamModes button{flex:1}
+.jamDeck .pads{grid-template-rows:repeat(4,minmax(0,1fr))}
+body #main .jamDeck .pad{height:100%;min-height:0;justify-content:center;gap:4px;padding:8px}
+.jamDeck .pad small:last-child{display:none}
+.pad.soundLocked{box-shadow:inset 0 0 0 2px var(--g)}
+.lockBadge{position:absolute;top:6px;right:6px;display:flex;color:var(--g);pointer-events:none}
+.pad .lockBadge svg{width:16px;height:16px}
+.soundLocked b{max-width:calc(100% - 16px)}
+.jamDeck .rolling{opacity:.55}
+@media(max-height:740px){
+ .jamDeck{gap:5px}
+ .jamDeck button:not(.pad){min-height:36px;padding:5px}
+ .lockBadge{top:4px;right:4px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ .jamDeck{grid-template-columns:minmax(0,1fr) minmax(230px,32%);grid-template-rows:auto minmax(90px,1fr) auto}
+ .jamDeck .pads{grid-column:1/-1;grid-row:2;grid-template-rows:repeat(2,minmax(0,1fr));--cols:8}
+ .jamDeck>small{align-self:center}
+ .jamDeck .jamActions{grid-column:2}
+ .jamDeck button:not(.pad){font-size:12px}
+}
 </style></head>
 <body><div id="shell">
 <header class="row"><strong><i>▮</i> LOOM-8</strong><button id="link" data-do="connect">Connect FM-1</button><button data-do="more" aria-label="Studio menu">Menu</button></header>
@@ -4585,40 +4616,100 @@ async function fillJam(){
   if(ready.size<plan.size)tell('Some sounds unavailable. Reopen online to retry.')
  }
 }
-let rolling=false;
-async function rollSounds(single){
- if(rolling||recording)return tell('Finish the current operation first.');
- const state=s,bank=s.bank,selected=slot();
+const diceIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><g fill="currentColor"><circle cx="7" cy="7" r="1.7"/><circle cx="17" cy="7" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="7" cy="17" r="1.7"/><circle cx="17" cy="17" r="1.7"/></g></svg>';
+const lockIcon='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v4"/></svg>';
+let jam=null;
+function leaveJam(){
+ if(!jam)return;
+ jam=null;stopPreview()
+}
+function jamView(){
+ const lock=jam.lock;
+ return `<section class="jamDeck">
+ <div class="row bank">${list(4,k=>btn('bank:'+k,letters[k],k===s.bank?'mint':''))}<strong>${diceIcon}Random</strong>${btn('jam','Done','mint')}</div>
+ <div class="row jamModes">${btn('randomPad',diceIcon+'Random Pad',lock?'':'primary','aria-pressed="'+!lock+'"')}${btn('soundLock',lockIcon+'Lock',lock?'mint':'','aria-pressed="'+lock+'"')}</div>
+ <small>${lock?'Tap pads to lock or unlock': 'Tap to swap and listen · Hold to lock or unlock'}</small>
+ ${pads(false)}
+ <div class="row jamActions">${btn('randomBank',diceIcon+'Randomize Bank','grow primary')}${btn('jamUndo','↶ Undo','','aria-label="Undo last sound change"'+(jam.history.length?'':' disabled'))}</div>
+ </section>`
+}
+function toggleSoundLock(i){
+ const p=s.pads[i];
+ p.soundLock=!p.soundLock;change()
+}
+function jamGesture(h,e,i,ready){
+ const session=jam;
+ let done=false;
+ const timer=setTimeout(()=>{
+  if(session!==jam)return;
+  done=true;toggleSoundLock(i)
+ },450);
+ h.move=ev=>{
+  if(Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)>14){done=true;clearTimeout(timer)}
+ };
+ h.end=cancel=>{
+  clearTimeout(timer);
+  if(done||cancel||jam!==session)return;
+  if(jam.lock)toggleSoundLock(i);
+  else safe(async()=>{await ready;if(jam===session)await rollSounds(i)})()
+ }
+}
+// Store only sound assignments so a live undo leaves transport, steps and locks alone.
+const soundFields=['jamSlot','take','slice','mode','sync','auto','bpm','pendingSound'];
+function rememberSound(i){
+ const p=s.pads[i];
+ return {i,t:take(i),values:Object.fromEntries(soundFields.map(k=>[k,p[k]]))}
+}
+function commitSounds(){
+ takes=takes.filter(t=>!t.jam||s.preview===t.id||s.pads.some(p=>p.take===t.id));
+ change()
+}
+function undoSounds(){
+ if(!jam||jam.busy)return;
+ const batch=jam.history.pop();
+ if(!batch)return;
+ stopPreview();
+ for(const {i,t,values} of batch){
+  post('kill',{i});
+  if(t&&!takes.some(x=>x.id===t.id))takes.push(t);
+  Object.assign(s.pads[i],values)
+ }
+ commitSounds();startJam()
+}
+async function rollSounds(selected=null){
+ const session=jam,single=selected!=null;
+ if(!jam)return;
+ if(session.busy||recording)return tell('Finish the current operation first.');
+ const state=s,bank=s.bank;
  const targets=state.pads.map((p,i)=>({p,i})).filter(({p,i})=>(single?i===selected:i>>4===bank)&&!p.soundLock);
- if(!targets.length)return tell('Unlock a pad first.');
- rolling=true;
+ if(!targets.length)return tell(single?'Locked · Hold to unlock':'Unlock a pad first.');
+ session.busy=true;stopPreview();
+ const indicator=single?$('.pad[data-pad="'+selected+'"]'):$('[data-do=randomBank]');
+ indicator?.classList.add('rolling');
  try{
   const pool=await jamPool();
-  if(state!==s)return;
+  if(session!==jam||state!==s)return;
   const used=new Set(s.pads.map((p,i)=>p.pendingSound||take(i)?.sourceId));
   const plan=library.jamPlan(pool,s.jamStyle,used,targets.map(x=>x.i));
   const ready=await loadJam(plan);
-  if(state!==s||recording)return;
-  let changed=0;
+  if(session!==jam||state!==s||recording)return;
+  const batch=[];
   for(const {p,i} of targets){
    const t=ready.get(i);
    if(!t||s.pads[i]!==p||p.soundLock)continue;
-   post('kill',{i});putJam(p,t,takes);changed++
+   batch.push(rememberSound(i));post('kill',{i});putJam(p,t,takes)
   }
-  if(changed){
-   takes=takes.filter(t=>!t.jam||s.preview===t.id||s.pads.some(p=>p.take===t.id));
-   change()
-  }
-  tell(changed?changed+' / '+targets.length+' sounds replaced · '+bankNames[bank]:'No alternative sounds available.')
- }finally{rolling=false}
+  if(!batch.length)return tell('No alternative sounds available.');
+  session.history.push(batch);
+  if(session.history.length>48)session.history.shift();
+  commitSounds();
+  if(single){
+   listen(take(selected),null,false,1,s.master*s.pads[selected].level);
+   flash(selected)
+  }else tell(batch.length+' / '+targets.length+' sounds replaced · '+bankNames[bank])
+ }finally{session.busy=false;indicator?.classList.remove('rolling')}
 }
-function jamMenu(){
- const locked=pad().soundLock;
- open(letters[s.bank]+' · '+bankNames[s.bank],`<p>${label(slot())} · ${padName(slot())}</p>
- <div class="row">${btn('soundLock',locked?'Unlock':'Lock',locked?'mint':'')}${btn('randomPad','Random Pad','',locked?'disabled':'')}${btn('randomBank','Random Bank','primary')}</div>
- <p>◆ Locked pads keep their sounds. Patterns stay in place. Undo restores the previous sounds.</p>`,'jam')
-}
-function banks(library=true){return `<div class="row bank">${library?btn('samples','Samples','orange'):''}${list(4,k=>btn('bank:'+k,letters[k],k===s.bank?'mint':''))}${tab===4?'':btn('jam','⚄','','aria-label="Random sounds and pad lock"')}${tab===4?'':btn('move',moving?'Done':moveIcon+'Move',moving?'on':'','aria-label="'+(moving?'Finish arranging pads':'Move or copy pads')+'"')}</div>`}
+function banks(library=true){return `<div class="row bank">${library?btn('samples','Samples','orange'):''}${list(4,k=>btn('bank:'+k,letters[k],k===s.bank?'mint':''))}${tab===4?'':btn('jam',diceIcon,'diceButton orange','aria-label="Random sounds and pad lock"')}${tab===4?'':btn('move',moving?'Done':moveIcon+'Move',moving?'on':'','aria-label="'+(moving?'Finish arranging pads':'Move or copy pads')+'"')}</div>`}
 function padName(i){
  const p=s.pads[i],t=take(i);return t?esc(t.name)+(p.slice!=null?' · '+(p.slice+1):''):p.pendingSound?'Loading…':'Empty'
 }
@@ -4627,7 +4718,7 @@ function pads(remote){
  return `<div class="grid pads">${list(count,j=>{
   const k=count===16?(3-(j>>2))*4+j%4:j,i=s.bank*16+k,p=s.pads[i];
   const title=!remote?(tab===1&&p.slice!=null?'Slice '+(p.slice+1):padName(i)):t?.engine===8?kit[k]:t?.engine===7?'Slice '+(slicePage*16+k+1):L.noteName(padNote(k));
-  return `<button data-pad="${i}" style="--t:${colors[k%4]}" class="pad ${remote||p.take?'loaded':''} ${slot()===i||from===i?'selected':''}"><small>${remote?'N '+padNote(k):(p.soundLock?'◆ ':'')+label(i)}</small><b>${remote||p.take||p.pendingSound?title:'＋'}</b><small>${remote?s.layer?padName(i):'FM-1':p.take?p.mute?'Muted':p.mode:''}</small></button>`
+  return `<button data-pad="${i}" style="--t:${colors[k%4]}" class="pad ${!remote&&p.soundLock?'soundLocked':''} ${remote||p.take?'loaded':''} ${slot()===i||from===i?'selected':''}"><small>${remote?'N '+padNote(k):label(i)}</small>${!remote&&p.soundLock?'<span class="lockBadge" aria-label="Locked">'+lockIcon+'</span>':''}<b>${remote||p.take||p.pendingSound?title:'＋'}</b><small>${remote?s.layer?padName(i):'FM-1':p.take?p.mute?'Muted':p.mode:''}</small></button>`
  })}</div>`
 }
 const destination=()=>model.emptyPad(pad())&&!pad().soundLock?slot():free()??(model.replaceable(pad())?slot():null);
@@ -5000,7 +5091,7 @@ function render(){
  document.body.classList.toggle('full',focused()&&tab===0);
  $('nav').innerHTML=[0,1,2,4,3].map(i=>btn('tab:'+i,`<svg viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${tabs[i]}`,tab===i?'active':'')).join('');
  main.classList.toggle('melodic',tab===0&&layout()!=='Pads');
- transport();statusLine();main.innerHTML=[play,sampler,arrange,perform,mix][tab]();
+ transport();statusLine();main.innerHTML=jam?jamView():[play,sampler,arrange,perform,mix][tab]();
  mountClip();
  if(tab===2){
   if($('.beatRows'))$('.beatRows').scrollTop=scroll;
@@ -5009,7 +5100,7 @@ function render(){
  if(widePlay()&&$('.readout'))main.append($('.readout'));
  recordStatus()
 }
-function go(k){release(true);matrixFull=false;tab=k;full=false;showStudio=false;moving=false;from=null;bar=Math.min(bar,s.length/16-1);main.scrollTop=0;render()}
+function go(k){leaveJam();release(true);matrixFull=false;tab=k;full=false;showStudio=false;moving=false;from=null;bar=Math.min(bar,s.length/16-1);main.scrollTop=0;render()}
 function select(i){
  const changed=slot()!==i;
  s.sel=i%16;
@@ -5439,6 +5530,7 @@ function pointer(e){
  if(d.step!=null)return stepGesture(e,h,el);
  if(d.pad!=null){
   const i=+d.pad,remote=tab===0&&!!s.target;
+  if(jam){jamGesture(h,e,i,ready);return}
   if(moving&&!remote){h.end=cancel=>{if(!cancel)movePad(i)};return}
   if(!remote)select(i);
   if(!remote&&!take(i)){
@@ -5569,6 +5661,10 @@ document.addEventListener('change',e=>{if(e.target.matches('[data-set]'))setValu
 document.addEventListener('click',safe(async e=>{
  // Wait for click so a touch cannot activate a row in the newly opened sheet.
  const empty=e.target.closest('[data-pad]');
+ if(empty&&jam){
+  if(!e.detail){const i=+empty.dataset.pad;await audio();if(jam?.lock)toggleSoundLock(i);else await rollSounds(i)}
+  return
+ }
  if(empty&&!busy&&!sheet.open&&!moving&&!recording&&!take(+empty.dataset.pad)&&(empty.chooseSound||(!e.detail&&!(tab===0&&s.target)))){
   empty.chooseSound=false;if(slot()!==+empty.dataset.pad)select(+empty.dataset.pad);assignMenu();return
  }
@@ -5602,11 +5698,17 @@ document.addEventListener('click',safe(async e=>{
   case 'oct':release();if(layout()==='Pads')s.base=clamp(s.base+12*i,0,112);else s.octave=clamp(s.octave+i,0,6);change();break;
   case 'hold':hold=!hold;if(!hold)endChord();el.classList.toggle('on',hold);break;
   case 'slicePage':release();slicePage=i;render();break;
-  case 'jam':jamMenu();break;
-  case 'soundLock':pad().soundLock=!pad().soundLock;close();change();break;
-  case 'randomPad':case 'randomBank':close();await rollSounds(a==='randomPad');break;
+  case 'jam':
+   if(recording)return tell('Finish recording first.');
+   release(true);moving=false;from=null;
+   if(jam)leaveJam();else{stopPreview();jam={lock:false,busy:false,history:[]}}
+   main.scrollTop=0;render();break;
+  case 'soundLock':case 'randomPad':jam.lock=a==='soundLock';render();break;
+  case 'randomBank':await rollSounds();break;
+  case 'jamUndo':undoSounds();break;
   case 'bank':
-   release();s.bank=i;s.sel=Math.max(0,s.pads.slice(i*16,i*16+16).findIndex(p=>p.take));change();break;
+   if(jam){if(jam.busy)return;stopPreview()}
+   release(!!jam);s.bank=i;s.sel=Math.max(0,s.pads.slice(i*16,i*16+16).findIndex(p=>p.take));change();break;
   case 'move':
    moving=!moving;from=null;render();
    if(moving&&tab===0)tell('Tap a loaded pad, then a destination to move or copy.');
@@ -5819,7 +5921,7 @@ function save(commit=true,immediate=false){
 }
 async function flush(){save();await writes}
 function resetPlayback(){
- halt();bpm=0;release();post('panic');post('plan',{items:[]});post('gate',{value:1});
+ leaveJam();halt();bpm=0;release();post('panic');post('plan',{items:[]});post('gate',{value:1});
  gate=1;bar=0;solos=[];queued=queuedScene=null;partIndex=-1;launchTick=0;followBar=matrixFull=allScenes=false;loopSong=true;armed=live=progressOn=false;planMode='';linkedScene=-1;
  fxLatch=null;activeLoops.clear();soundsUI.reset();markedTakes.clear();laneIndex=0;progIndex=macroIndex=0;mixPage='App';arrPage='Steps'
 }

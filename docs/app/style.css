@@ -447,3 +447,34 @@ body:has(.beatDesk)>#notice{inset:max(8px,env(safe-area-inset-top)) 12px auto;wi
 #fmName{width:100%}
 .fmHistory>summary,.fmCopy summary{cursor:pointer;color:var(--g);padding:8px 0;font-weight:600}
 .fmCopy summary{font-size:14px}
+
+/* The random workspace uses the same pad grid and numbering on Play and Sample. */
+.bank .diceButton,.jamDeck button:not(.pad),.jamDeck strong{display:flex;align-items:center;justify-content:center;gap:6px}
+.bank .diceButton{padding:3px}
+.bank .diceButton svg,.jamDeck strong svg{width:26px;height:26px}
+.jamDeck{display:grid;height:100%;gap:8px;grid-template-rows:auto auto auto minmax(180px,1fr) auto}
+.jamDeck strong{color:var(--o);padding:0 6px}
+.jamDeck>small{text-align:center;color:var(--dim)}
+.jamDeck button:not(.pad){min-height:42px}
+.jamDeck button svg{width:21px;height:21px}
+.jamModes button{flex:1}
+.jamDeck .pads{grid-template-rows:repeat(4,minmax(0,1fr))}
+body #main .jamDeck .pad{height:100%;min-height:0;justify-content:center;gap:4px;padding:8px}
+.jamDeck .pad small:last-child{display:none}
+.pad.soundLocked{box-shadow:inset 0 0 0 2px var(--g)}
+.lockBadge{position:absolute;top:6px;right:6px;display:flex;color:var(--g);pointer-events:none}
+.pad .lockBadge svg{width:16px;height:16px}
+.soundLocked b{max-width:calc(100% - 16px)}
+.jamDeck .rolling{opacity:.55}
+@media(max-height:740px){
+ .jamDeck{gap:5px}
+ .jamDeck button:not(.pad){min-height:36px;padding:5px}
+ .lockBadge{top:4px;right:4px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ .jamDeck{grid-template-columns:minmax(0,1fr) minmax(230px,32%);grid-template-rows:auto minmax(90px,1fr) auto}
+ .jamDeck .pads{grid-column:1/-1;grid-row:2;grid-template-rows:repeat(2,minmax(0,1fr));--cols:8}
+ .jamDeck>small{align-self:center}
+ .jamDeck .jamActions{grid-column:2}
+ .jamDeck button:not(.pad){font-size:12px}
+}

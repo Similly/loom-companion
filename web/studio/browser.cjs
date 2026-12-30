@@ -43,8 +43,25 @@ const server=http.createServer((req,res)=>{
   assert.equal(new Set(initial).size,64);
   await hit('tab:1');
   assert.ok(await jam.locator('main').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1));
-  await hit('jam');await hit('soundLock');
-  await hit('jam');await hit('randomBank');
+  assert.equal((await jam.locator('.diceButton svg').boundingBox()).width,26);
+  await hit('jam');
+  for(const [width,height] of [[375,667],[844,390],[390,844]]){
+   await jam.setViewportSize({width,height});
+   assert.ok(await jam.locator('main').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),'Random fits '+width);
+   if(process.env.SCREENSHOTS)await jam.screenshot({path:'DerivedData/web-random-'+width+'.png'})
+  }
+  const pad=i=>jam.locator('[data-pad="'+i+'"]');
+  const box=await pad(0).boundingBox();
+  const touch=await jam.context().newCDPSession(jam);
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+20,y:box.y+20}]});
+  await jam.waitForTimeout(550);
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await pad(0).locator('.lockBadge').waitFor({timeout:3000});
+  assert.deepEqual(await complete(),initial);
+  await hit('soundLock');await pad(1).tap();await pad(2).tap();
+  assert.equal(await jam.locator('.lockBadge').count(),3);
+  await pad(1).tap();await pad(2).tap();
+  await hit('randomPad');await hit('randomBank');
   await jam.locator('#notice').filter({hasText:'15 / 15'}).waitFor({timeout:6000});
   const rolled=await complete();
   assert.equal(rolled[0],initial[0]);assert.deepEqual(rolled.slice(16),initial.slice(16));
@@ -56,9 +73,12 @@ const server=http.createServer((req,res)=>{
   await jam.context().setOffline(false);
   await hit('projects');await hit('duplicate');await jam.locator('[data-do^="openProject:"]').nth(1).waitFor();await hit('close');
   assert.deepEqual(await complete(),rolled);assert.ok((await read())[0].soundLock);
-  await hit('bank:2');await hit('jam');await hit('randomPad');
-  await jam.locator('#notice').filter({hasText:'1 / 1'}).waitFor({timeout:6000});
+  await hit('bank:2');await hit('jam');await hit('play');await pad(32).tap();
+  await jam.locator('[data-do=jamUndo]:enabled').waitFor({timeout:6000});
   assert.notEqual((await complete())[32],rolled[32]);
+  await hit('jamUndo');assert.deepEqual(await complete(),rolled);
+  assert.equal(await jam.locator('[data-do=play]').textContent(),'■');
+  await hit('play');await hit('jam');assert.equal(await jam.locator('.jamDeck').count(),0);
   await hit('projects');await hit('newProject');
   await jam.locator('dialog[open]').waitFor({state:'hidden'});
   assert.notDeepEqual(await complete(),rolled);
