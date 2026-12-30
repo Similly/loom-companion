@@ -79,7 +79,22 @@ meter{width:100%;height:13px}
 @media(max-height:740px){.pad{height:9dvh;padding:6px}.row{gap:4px}main>*+*{margin-top:6px}#transport{padding:6px}nav button{font-size:10px}}
 @media(max-width:365px){button,select{font-size:12px;padding:6px}.pad{font-size:12px}#shell{padding-inline:7px}.pad small{font-size:10px}}
 
-.bank [data-do=samples]{flex:1.55}.bank [data-do=move]{flex:.7}
+.bank [data-do=samples],.bank [data-do=move]{flex:none}
+.bank [data-do=move],[data-do=variation],[data-do=expandWave],[data-do=full],[data-do=latch]{display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.bank [data-do=move],[data-do=expandWave],[data-do=full],[data-do=latch]{font-size:13px}
+[data-do=full]{padding-inline:6px;flex:none}
+[data-do=full] .controlIcon{width:14px;height:14px}
+.playBar [data-set=layout]{flex:0 1 92px;font-size:14px}
+@media(max-width:360px),(orientation:landscape) and (max-width:740px){
+ [data-do=full] .controlIcon{display:none}
+}
+#transport .externalClock{font-size:12px;padding:0}
+.pitchBar [data-do=panic],.beatBar [data-do=moreSteps]{font-size:12px;padding-inline:6px;white-space:nowrap}
+@media(max-width:360px){
+ .bank,.playBar,.pitchBar{gap:4px}
+ .bank button,.playBar button,.pitchBar button{font-size:12px;padding-inline:4px}
+ .beatBottom .controlIcon{display:none}
+}
 [data-do=instruments]{flex:1.65!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 [data-set=layout]{max-width:37%;padding-inline:6px}
 #choice{max-width:56%}
@@ -276,7 +291,10 @@ body:not(.full) #project{display:flex;align-items:center;gap:12px;justify-conten
 .capture .row:first-child button{flex:0 1 auto;min-height:30px;background:none;padding:3px;color:var(--g)}
 .capture meter{min-width:12px}
 #recTarget{font:600 13px ui-monospace,monospace;color:var(--o)}
-.capture [data-do=record]{flex:1.28}
+.capture .row:last-child button{flex:none;padding-inline:5px;font-size:12px;white-space:nowrap}
+.capture [data-set=bars]{padding-inline:3px;font-size:13px}
+.editModes button,.clipTools button{padding-inline:3px;font-size:12px}
+.beatBottom button{padding-inline:4px;font-size:13px;white-space:nowrap}
 #slices .sliceKey{background:color-mix(in srgb,var(--t) 20%,var(--panel));color:var(--t);min-height:48px;touch-action:manipulation}
 #slices .playing{box-shadow:inset 0 0 0 2px var(--t)}
 #slices button:active{background:var(--t);color:#121212}

@@ -184,7 +184,7 @@ export function crates(api){
    (tab==='For You'&&match(t).known?'<b>'+match(t).score+'%</b>':'<svg viewBox="0 0 96 100" preserveAspectRatio="none" fill="currentColor">'+t.peaks.map((v,i)=>'<rect x="'+(i*2)+'" y="'+(50-v/2)+'" width="1.5" height="'+v+'"/>').join('')+'</svg>')+'</span>','grow '+(selected===t?'active':''))+star(t)+'</div>').join('')+
    (list.length>limit?button('more','Show more · '+(list.length-limit)):'');
   const box=$('#selection');
-  box.innerHTML=selected&&clip?row('<b class="ell">'+esc(selected.title)+'</b>',button('prev','←'),button(read().playing?'stop':'replay',read().playing?'■':'▶'),button('next','→'),button('menu','•••'))+
+  box.innerHTML=selected&&clip?row('<b class="ell">'+esc(selected.title)+'</b>',button('prev','←'),button(read().playing?'stop':'replay',read().playing?'■':'▶'),button('next','→'),button('menu','More'))+
    row(kitPick?button('pickKit','Use in kit','mint'):btn('use:fit','Fit'),btn('use:chop','Chop'),button('lab','Vocal Lab'),read().target==='Full'?'<small>Pads full</small>':btn('use:pad','Add to '+read().target,'primary grow')):'';
   let from;
   box.onpointerdown=e=>{if(!e.target.closest('button'))from=e.clientX};
@@ -240,7 +240,7 @@ export function crates(api){
    '<div class="flipGrid">'+library.effects.map(e=>button('effect:'+e,e,e===effect?'on':'')).join('')+'</div>'+
    '<div class="panel stack"><h3>Layer designer</h3>'+select('layer',[['','No layer'],...(reference?[['A','A · '+reference.t.title]]:[]),...read().takes.filter(t=>t!==lab).map(t=>[t.id,t.name])],layerSource?.id??'')+
    (layerSource?row('Mix','<input class="grow" type="range" min="0" max="1" step=".01" aria-label="Layer amount" data-crate="mix" value="'+mix+'">'):'')+'</div>'+
-   row(button('hear','▶ Preview','mint'),button('stop','■'),button('freezeLab','Save take','primary'))+
+   row(button('hear','▶ Preview','mint'),button('stop','Stop'),button('freezeLab','Save take','primary'))+
    '<p>'+read().tempo+' BPM · '+(n/lab.sr).toFixed(2)+' s source · '+(effect==='Chops'?'Onset markers open in Chop when saved.':'Save creates a new take. Your source stays unchanged.')+'</p>'+
    row(button('padLab','To pad'),button('bankLab','Stage for FM-1'),button('saveWav','WAV')),'flip')
  }
@@ -313,10 +313,11 @@ export function crates(api){
   const t=kit[kitIndex],items=prefs().kits;
   view('Kit builder',nav()+row(select('style',options(all().flatMap(t=>t.genres),'Any genre'),style),select('kitMood',options(all().map(t=>t.mood),'Tone'),kitMood),select('kitEnergy',options(['Low','Mid','High'],'Energy'),kitEnergy))+
    '<div class="kitGrid">'+kit.map((t,i)=>button('hit:'+i,(locks.has(i)?'◆ ':'')+roles[i]+'<small class="ell">'+esc(t.title)+'</small>',i===kitIndex?'on':'')).join('')+'</div>'+
-   row(button('lock',locks.has(kitIndex)?'Unlock':'Lock'),button('replace','Pick'),button('reroll','Swap'),button('rollKit','Randomize','mint'))+
+   row(button('lock',locks.has(kitIndex)?'Unlock':'Lock'),button('replace','Pick'),button('reroll','New hit'),button('rollKit','Random kit','mint'))+
    '<div class="panel stack"><b>'+esc(t.title)+'</b>'+row('Level','<input class="grow" aria-label="Kit level" type="range" data-crate="gain" min="0" max="1" step=".01" value="'+kitGain[kitIndex]+'">',select('kitPitch',Array.from({length:25},(_,i)=>[i-12,(i-12)+' st']),kitPitch[kitIndex]))+'</div>'+
-   row(button('saveKit','Save kit'),button('loadKit','To pads','primary'),button('kitBank','Stage for FM-1'),button('kitZip','ZIP'))+
-   items.map((k,i)=>row(button('recall:'+i,esc(k.name),'grow'),button('deleteKit:'+i,'×'))).join('')+
+   row(button('saveKit','Save kit'),button('loadKit','To pads','primary'))+
+   row(button('kitBank','Stage for FM-1'),button('kitZip','Export ZIP'))+
+   items.map((k,i)=>row(button('recall:'+i,esc(k.name),'grow'),button('deleteKit:'+i,'Delete kit'))).join('')+
    '<p>Filters favor matching hits. ◆ protects a pad during randomization. Staging never writes flash. Check the bank plan before sending.</p>')
  }
  async function hit(i){

@@ -261,9 +261,22 @@ const optionsIcon = `<svg class="controlIcon" viewBox="0 0 24 24" aria-hidden="t
  <path d="M2 7h3m6 0h11M2 17h11m6 0h3"/>
  <circle cx="8" cy="7" r="3"/><circle cx="16" cy="17" r="3"/>
 </svg>`;
+const expandIcon = `<svg class="controlIcon" viewBox="0 0 24 24" aria-hidden="true">
+ <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>
+</svg>`;
+const pinIcon = `<svg class="controlIcon" viewBox="0 0 24 24" aria-hidden="true">
+ <path d="M7 3h10l-2 8 4 4H5l4-4zM12 15v6"/>
+</svg>`;
+const moveIcon = `<svg class="controlIcon" viewBox="0 0 24 24" aria-hidden="true">
+ <path d="M3 7h18l-4-4M21 17H3l4 4"/>
+</svg>`;
+const copyIcon = `<svg class="controlIcon" viewBox="0 0 24 24" aria-hidden="true">
+ <rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/>
+</svg>`;
 function transport(){
  const fm=ext();
- $('#transport').innerHTML=`${btn('play',fm?(waiting?'One':running?'≈':'⛓'):running?'■':'▶','round '+(fm?'mint':'primary'),'aria-label="Transport"')}
+ $('#transport').innerHTML=`${btn('play',fm?(waiting?'One':'FM-1'):running?'■':'▶',fm?'round mint externalClock':'round primary',
+  fm?(waiting?'aria-label="Tap One on the downbeat"':'aria-label="FM-1 controls playback"'):(running?'aria-label="Stop"':'aria-label="Play"'))}
  ${btn('timing',`<span id="tempo">${fm?bpm||'––':s.tempo}</span> <small style="display:inline">BPM</small><small>${fm?waiting?'Tap One':running?'FM-1 · synced':'PLAY on FM-1':running?'Internal · running':'Internal'}</small>`,'tempo grow')}
  ${btn('gate',['Loop off','Loop on','Next bar'][gate],gate===1?'mint':'')}
  ${btn('timing',midiIcon+'MIDI','midi-settings','aria-label="MIDI and timing" aria-haspopup="dialog"')}
@@ -532,7 +545,7 @@ function options(){
  <p>Direct COND uses root position and up to four notes. Set key and scale on the FM-1 when connected.</p>${btn('panic','Stop held notes')}`,'options')
 }
 
-function banks(library=true){return `<div class="row bank">${library?btn('samples','Samples','orange'):''}${list(4,k=>btn('bank:'+k,letters[k],k===s.bank?'mint':''))}${btn('move',moving?'✓':'⇄',moving?'on':'','aria-label="Arrange pads"')}</div>`}
+function banks(library=true){return `<div class="row bank">${library?btn('samples','Samples','orange'):''}${list(4,k=>btn('bank:'+k,letters[k],k===s.bank?'mint':''))}${tab===4?'':btn('move',moving?'Done':moveIcon+'Move',moving?'on':'','aria-label="'+(moving?'Finish arranging pads':'Move or copy pads')+'"')}</div>`}
 function padName(i){
  const p=s.pads[i],t=take(i);return t?esc(t.name)+(p.slice!=null?' · '+(p.slice+1):''):'Empty'
 }
@@ -553,9 +566,9 @@ function sampleFocus(){
  const [a,b]=bounds(t,pad().slice);
  return `<div class="row">${btn('assign',label(slot())+' · '+padName(slot())+' ⌄','grow ell clipName')}
  <small>${((b-a)/t.sr).toFixed(2)} s${t.bpm?' · '+Math.round(t.bpm)+' BPM':''}</small>
- ${btn('expandWave','⛶','','aria-label="Expand waveform"')}</div>
+ ${btn('expandWave',expandIcon+'Expand','','aria-label="Expand waveform"')}</div>
  <canvas aria-label="Drag to trim or double tap to expand"></canvas>
- <div class="row clipTools">${btn('hearClip','▶','mint','aria-label="Preview sample"')}${btn('trimClip','Trim')}${btn('edit','Chop')}${btn('smart:'+t.id,'Fit')}${btn('sound','FX')}${btn('clipMore','•••','','aria-label="Sample options"')}</div>`
+ <div class="row clipTools">${btn('hearClip','▶','mint','aria-label="Preview sample"')}${btn('trimClip','Trim')}${btn('edit','Chop')}${btn('smart:'+t.id,'Fit')}${btn('sound','FX')}${btn('clipMore','More','','aria-label="Sample options"')}</div>`
 }
 let clipWave;
 function watchClip(){
@@ -591,7 +604,7 @@ function sampler(){
  <section class="panel capture">
  <div class="row">${btn('sources',source+' ⌄','ell','aria-label="Source · '+source+'"')}<meter class="grow" max="1"></meter><small id="recTime"></small><b id="recTarget">→ ${targetName()}</b></div>
  <div class="row">${choose('bars',[1,2,4,8].map(n=>[n,n===1?'1 bar':n+' bars']),s.bars,'Capture length')}
- ${btn('skip','↶ Last','orange','aria-label="Save previous bars"')}${btn('record','● REC','primary')}${btn('freeze','Next →','orange','aria-label="Record next bars"')}</div>
+ ${btn('skip','↶ Save last','orange','aria-label="Save previous bars"')}${btn('record','● REC','primary')}${btn('freeze','Rec next →','orange','aria-label="Record next bars"')}</div>
  </section></section>`
 }
 function clipOptions(){
@@ -632,8 +645,8 @@ landscape.addEventListener('change',()=>{
 });
 function play(){
  const t=track(),layoutName=layout(),title=!s.target?'Samples':direct()?'FM-1 · COND':t?'T'+t.id+' · '+engines[t.engine]:'FM-1 · '+(s.target===16?'Active':'T'+s.target);
- let html=`<div class="row playBar">${btn('instruments',title+' ⌄','orange grow')}${choose('layout',[['Auto','Auto · '+layoutName],'Pads','Chords','Keys'],s.layout)}
- ${btn('options',optionsIcon+'Options','orange','aria-label="Play options" aria-haspopup="dialog"')}${btn('full',focused()?(widePlay()?'Studio':'↙'):'⛶','',focused()?'aria-label="Show studio"':'aria-label="Full screen"')}</div>`;
+ let html=`<div class="row playBar">${btn('instruments',title+' ⌄','orange grow')}${choose('layout',[['Auto','Auto'],'Pads','Chords','Keys'],s.layout)}
+ ${btn('options',optionsIcon+'Options','orange','aria-label="Play options" aria-haspopup="dialog"')}${btn('full',focused()?'Exit':expandIcon+'Full','',focused()?'aria-label="Show studio"':'aria-label="Full screen"')}</div>`;
  if(s.target&&!hw.link)html+=btn('connect','Connect FM-1','primary');
  if(s.target&&cond)html+=btn('cond',esc(condText()),'mint','id="harmony"');
  if(t?.engine===9)html+='<p>MIDI track · Choose a synth to hear the FM-1.</p>';
@@ -647,7 +660,7 @@ function play(){
   html+='<div class="row pitchBar">';
   if(layered())html+=choose('sel',s.pads.slice(s.bank*16,s.bank*16+16).map((p,i)=>[i,label(s.bank*16+i)+' '+(take(s.bank*16+i)?.name||'Empty')]),s.sel,'Play sample');
   html+=`${s.target&&cond?'<b>'+names[cond.key]+' '+scales[cond.scale]+'</b>':choose('key',nums(0,11,n=>names[n]),s.key)+choose('scale',nums(0,9,n=>scales[n]),s.scale)}
- ${btn('oct:-1','−')}<small>Oct ${s.octave}</small>${btn('oct:1','+')}${btn('panic','■','orange','aria-label="Stop notes"')}</div>`;
+ ${btn('oct:-1','−')}<small>Oct ${s.octave}</small>${btn('oct:1','+')}${btn('panic','Stop notes','orange')}</div>`;
   if(layoutName==='Keys'){
    html+='<div class="keybed">';
    for(let row=1;row>=0;row--){
@@ -694,8 +707,8 @@ function seq(){
   ${choose('patternPick',patterns(),queued??s.pattern,'Pattern')}
   ${choose('page',pages,bar,'Bar')}
   ${choose('beatBank',Array.from(letters,(v,j)=>[j,'Bank '+v]),s.bank,'Bank')}
-  ${btn('moreSteps','•••','','aria-label="Pattern options"')}
-  ${btn('matrixFull',matrixFull?'↙':'⛶','matrixToggle','aria-label="Toggle full screen"')}
+  ${btn('moreSteps','Options','','aria-label="Pattern options"')}
+  ${btn('matrixFull',matrixFull?'Exit':'Full','matrixToggle','aria-label="Toggle full screen"')}
  </div>
  <div class="beatRows">${lines||btn('samples','+ Add samples','primary')}</div>
  <div class="row beatTools" style="--tone:${colors[s.sel%4]}">
@@ -704,7 +717,7 @@ function seq(){
   ${s.length>16?btn('followBar','Follow',followBar?'mint':''):''}
  </div>
  <div class="grid beatKeys" style="--tone:${colors[s.sel%4]}">${chosen?list(16,k=>stepCell(slot(),start+k,true)):btn('samples','Choose a sound','orange')}</div>
- <div class="row beatBottom">${btn('undo','↶ Undo')}${btn('redo','↷ Redo')}${btn('newScene','+ Scene')}${btn('variation','+ Variation','orange')}${btn('variations','⌄','orange','aria-label="Variation tools"')}</div>
+ <div class="row beatBottom">${btn('undo','↶ Undo')}${btn('redo','↷ Redo')}${btn('newScene','+ Scene')}${btn('variation',copyIcon+'Copy','orange','aria-label="Copy pattern to a free slot"')}${btn('variations','Vary…','orange','aria-label="Vary pattern"')}</div>
  </section>`
 }
 function trackMenu(){
@@ -800,7 +813,7 @@ function variationMenu(){
  ${field('Style',choose('variationKind',['Duplicate','Humanize','Swing','Fill','Simplify','Rotate'],'Humanize'))}
  ${range('intensity','Intensity %',50,0,100)}
  <div id="draftGrid"></div><p id="variationHint"></p>
- <div class="row">${btn('previewVariation','▶ Preview','grow')}${btn('stopPreview','■')}${btn('commitVariation','Create','primary grow')}</div>
+ <div class="row">${btn('previewVariation','▶ Preview','grow')}${btn('stopPreview','Stop')}${btn('commitVariation','Create','primary grow')}</div>
  </div>`,'variation');
  prepareVariation()
 }
@@ -896,13 +909,13 @@ function mix(){
  ${list(16,k=>{const i=s.bank*16+k,p=s.pads[i];return !p.take?'':`<div class="row panel">
  ${btn('mixPad:'+i,padName(i),'ell grow','data-track="'+i+'"')}
  <input aria-label="${label(i)} level" style="width:35%" type="range" min="0" max="1.5" step=".01" data-set="level.${i}" value="${p.level}">
- ${btn('mute:'+i,'M',p.mute?'on':'')}${btn('solo:'+i,'S',solos.includes(i)?'mint':'')}</div>`})}
+ ${btn('mute:'+i,'Mute',p.mute?'on':'')}${btn('solo:'+i,'Solo',solos.includes(i)?'mint':'')}</div>`})}
  ${btn('samples','Add samples')}`
 }
 const effects=['Filter','Tape Stop','Beat Repeat','Stutter','Vinyl','Lo-Fi','Delay','Reverb','Pitch Dive','Reverse'];
 let fx=0;
 function perform(){
- return `<div class="row">${btn('macros','Macros','mint grow')}${btn('launcher','Scenes','grow')}${btn('latch','Latch FX')}</div>${macroPads()}<div class="row"><h3>App mix</h3><span id="recTime"></span>${btn('resample','Resample','orange')}</div>
+ return `<div class="row">${btn('macros','Macros','mint grow')}${btn('launcher','Scenes','grow')}${btn('latch',pinIcon+(fxLatch?'Release FX':'Latch FX'),fxLatch?'on':'')}</div>${macroPads()}<div class="row"><h3>App mix</h3><span id="recTime"></span>${btn('resample','Resample','orange')}</div>
  <div class="xy"><b id="fxName">${effects[fx]}</b></div><div class="hint">X · Intensity &nbsp;&nbsp; Y · Mix</div>
  <div class="grid" style="--cols:2">${list(10,i=>`<button class="fx" data-fx="${i}" style="--t:${colors[i%4]}">${effects[i]}</button>`)}</div>
  <p>Hold an effect or drag the XY pad. Resample records the processed app mix to a free pad.</p>`
@@ -962,7 +975,7 @@ function assignMenu(){
 }
 function takeList(){
  open('Takes · '+takes.length,`<div class="row">${btn('samples','Samples')}${btn('import','Import audio','primary')}${btn('starter','Drum pads')}</div>
- ${takes.map(t=>`<div class="row item">${btn('listen:'+t.id,'▶','orange')}${btn('edit:'+t.id,esc(t.name)+`<small>${((t.end-t.start)/t.sr).toFixed(2)} s · ${t.cuts.length} SL · ${t.sr} Hz</small>`,'grow ell')}${btn('take:'+t.id,'•••')}</div>`).join('')}
+ ${takes.map(t=>`<div class="row item">${btn('listen:'+t.id,'▶','orange')}${btn('edit:'+t.id,esc(t.name)+`<small>${((t.end-t.start)/t.sr).toFixed(2)} s · ${t.cuts.length} SL · ${t.sr} Hz</small>`,'grow ell')}${btn('take:'+t.id,'More')}</div>`).join('')}
  ${btn('stopPreview','Stop preview')}`,'takes')
 }
 function download(name,data,type='application/octet-stream'){
@@ -986,7 +999,7 @@ function editor(t,chop=true,draft=null,large=false){
  gridBpm=t.bars?240*t.bars*t.sr/(t.end-t.start):bpm||s.tempo;
  const shared=s.pads.filter(p=>p.take===t.id).length;
  open(shared>1?'Edit take · '+shared+' pads':'Sample editor',`<div class="row"><input id="takeName" class="grow" value="${esc(t.name)}" aria-label="Take name">${btn('saveEdit','Save','primary')}</div>
- <div class="row editModes">${btn('modeTrim','Trim','grow')}${btn('modeChop','Chop','grow')}${btn('audition','▶ Preview','grow')}${btn('stopPreview','■','','aria-label="Stop preview"')}</div>
+ <div class="row editModes">${btn('modeTrim','Trim','grow')}${btn('modeChop','Chop','grow')}${btn('audition','▶ Preview','grow')}${btn('stopPreview','Stop','','aria-label="Stop preview"')}</div>
  <div class="wavebox ${large?'bigWave':''}"><canvas></canvas></div><div id="duration" class="hint"></div>
  <div id="trimTools" class="stack">
  <div class="hint">Drag the edges to trim the take</div>
@@ -1000,7 +1013,7 @@ function editor(t,chop=true,draft=null,large=false){
  </div>
  <details class="fineEdit"><summary>Precision &amp; playback</summary>
  ${range('zoom','Zoom',1,1,16)}<div id="fine"></div>
- <div class="row">${btn('even:32','32 slices')}${btn('tap','Tap ▶')}${btn('split','Split into takes')}</div>
+ <div class="row">${btn('even:32','32 slices')}${btn('tap','Tap slices')}${btn('split','Split into takes')}</div>
  ${range('sensitivity','Sensitivity',sensitivity,0,1,.01)}
  ${range('gridBpm','Grid BPM',Math.round(gridBpm),30,320)}
  <div class="row">${[4,1,.5,.25].map(n=>btn('grid:'+n,n===4?'1 bar':'1/'+(4/n))).join('')}</div>
@@ -1112,7 +1125,7 @@ async function hardware(){
  <div class="row">${btn('readBank',hw.readOk?'Read again':'Read sample bank','primary')}${btn('bankBackup','Back up','',!hw.readOk||!hw.devImg?'disabled':'')}</div>
  ${hw.readOk?`<div class="panel stack">${field('New sample quality',choose('quality',[[0,'Auto'],...L.RATES.map(n=>[n,n+' Hz'])],quality))}
  <p>${hw.count}/32 slots · ${hw.fset.length} factory sounds · ${plan.err?esc(plan.err):(plan.used/1024).toFixed(1)+' KiB used · '+((L.BANK_MAX_DATA-plan.used)/1024).toFixed(1)+' KiB free · '+(plan.chose||quality||'Auto')+' Hz'}</p>
- ${hw.items.map((it,i)=>`<div class="row"><button class="grow ell" data-do="bankTake:${i}">${i+1} · ${esc(it.name)}${it.isNew&&it.x?'<small>'+((it.x.length*4)/1024).toFixed(0)+' KiB PCM → ≈ '+(L.sampleBytes(L.lengthAt(it.x.length,it.sr,plan.chose||quality||11025),it.cuts?.length||0)/1024).toFixed(1)+' KiB · '+(it.cuts?.length||0)+' cuts</small>':''}</button>${btn('raise:'+i,'↑')}${btn('lower:'+i,'↓')}${btn('remove:'+i,'×')}</div>`).join('')}
+ ${hw.items.map((it,i)=>`<div class="row"><button class="grow ell" data-do="bankTake:${i}">${i+1} · ${esc(it.name)}${it.isNew&&it.x?'<small>'+((it.x.length*4)/1024).toFixed(0)+' KiB PCM → ≈ '+(L.sampleBytes(L.lengthAt(it.x.length,it.sr,plan.chose||quality||11025),it.cuts?.length||0)/1024).toFixed(1)+' KiB · '+(it.cuts?.length||0)+' cuts</small>':''}</button>${btn('raise:'+i,'↑ Up')}${btn('lower:'+i,'↓ Down')}${btn('remove:'+i,'Remove')}</div>`).join('')}
  <p>Tap a slot to copy it to Takes. Moving slots may change existing beats.</p>
  <div class="row wrap">${btn('bankSelect','Add take')}${btn('wavetable','Wavetable')}${btn('factory','Factory from backup')}</div>
  <div class="row">${btn('erase','Erase bank')}${btn('write','Send bank','primary',plan.err||!plan.img?'disabled':'')}</div></div>`:''}
@@ -1515,7 +1528,10 @@ document.addEventListener('click',safe(async e=>{
   case 'slicePage':release();slicePage=i;render();break;
   case 'bank':
    release();s.bank=i;s.sel=Math.max(0,s.pads.slice(i*16,i*16+16).findIndex(p=>p.take));change();break;
-  case 'move':moving=!moving;from=null;render();break;
+  case 'move':
+   moving=!moving;from=null;render();
+   if(moving&&tab===0)tell('Tap a loaded pad, then a destination to move or copy.');
+   break;
   case 'moveTo':case 'copyTo':
    setSlot(i,structuredClone(s.pads[from]));if(a==='moveTo')setSlot(from,fresh());
    moving=false;from=null;s.sel=i%16;close();change();break;
@@ -2089,7 +2105,7 @@ function scenes(){
    'sceneCard '+state,'style="--tone:'+colors[item.color]+'"')
  }).join('');
  return `<div class="row"><b class="ell grow">S${s.scene+1} · ${esc(c.name)}</b>${btn('sceneEdit','Edit')}${btn('duplicateScene','Duplicate')}${btn('snapshot','Capture mix','orange')}</div>
- <div class="row">${btn('newScene','+ From P'+(s.pattern+1),'grow')}${btn('allScenes',allScenes?'Compact':'All 32')}${btn('arrMidi',armed?'MIDI on':'MIDI',armed?'on':'')}</div>
+ <div class="row">${btn('newScene','+ From P'+(s.pattern+1),'grow')}${btn('allScenes',allScenes?'Compact':'All 32')}${btn('arrMidi','MIDI out',armed?'on':'','aria-label="MIDI output and scene follow"')}</div>
  <div class="grid sceneGrid">${cards}</div>`
 }
 function sceneEdit(index=s.scene){
@@ -2149,10 +2165,10 @@ function song(){
    <button class="grab" data-grab="${i}" aria-label="Move part ${i+1}">≡</button>
    ${btn('jump:'+i,'▶ '+(i+1)+' · '+esc(c.name),'grow ell')}
    <button class="sizePart" data-size="${i}" data-do="partMenu:${i}" aria-label="Length of part ${i+1}">${x.bars} bars ↔</button>
-   ${btn('partMenu:'+i,'•••','','aria-label="Edit part '+(i+1)+'"')}
+   ${btn('partMenu:'+i,'Edit','','aria-label="Edit part '+(i+1)+'"')}
   </div>`
  }).join('');
- return `<div class="row"><h3>Song · ${total} bars</h3><b>${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}</b>${btn('arrMidi',armed?'MIDI on':'MIDI',armed?'on':'')}</div>
+ return `<div class="row"><h3>Song · ${total} bars</h3><b>${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}</b>${btn('arrMidi','MIDI out',armed?'on':'','aria-label="MIDI output and scene follow"')}</div>
  ${total?'<div class="timeline">'+timeline+'<i id="songHead" hidden></i></div>':''}
  <div class="row">${btn('plan:Song',planMode==='Song'&&running?'Stop song':'▶ Play song','primary grow',total?'':'disabled')}${btn('songLoop',loopSong?'Loop on':'Once',loopSong?'mint':'')}</div>
  ${rows}
@@ -2304,7 +2320,7 @@ function routing(x,prefix){
 function automation(){
  const l=lane();
  const names=s.lanes.map((x,i)=>[i,(i+1)+' · '+strips()[x.track-1][1]+' / '+(params(x.track).find(([cc])=>cc===x.cc)?.[1]||'CC '+x.cc)]);
- return '<div class="row">'+(l?choose('laneIndex',names,laneIndex):'')+btn('addLane','+ Lane','mint')+btn('arrMidi',armed?'MIDI on':'MIDI',armed?'on':'')+'</div>'+
+ return '<div class="row">'+(l?choose('laneIndex',names,laneIndex):'')+btn('addLane','+ Lane','mint')+btn('arrMidi','MIDI out',armed?'on':'','aria-label="MIDI output and scene follow"')+'</div>'+
  (s.lanes.length>1?'<div class="strip">'+s.lanes.map((x,i)=>btn('laneToggle:'+i,(i+1)+(x.on?' On':' Off'),x.on?'mint':'')).join('')+'</div>':'')+
  (l?`${routing(l,'lane')}<div class="row">${choose('laneBars',[1,2,4,8,16].map(n=>[n,n+' bars']),l.bars)}${choose('gridSize',[[1,'1/16'],[2,'1/8'],[4,'1/4'],[16,'Bar']],grid)}${check('laneOn','On',l.on)}</div>
  <svg id="curve" viewBox="0 0 512 150" preserveAspectRatio="none"><path stroke="var(--in)" d="${list(15,i=>'M'+32*(i+1)+' 0v150')}"/><polyline fill="none" stroke="var(--o)" stroke-width="3" points="${points(l)}"/><rect id="laneHead" width="2" height="150" fill="var(--ink)"/></svg>
@@ -2377,10 +2393,11 @@ function progression(){
  const last=s.chords.at(-1),pcs=tones[harmony().scale];
  const prev=last?pcs.indexOf((last.root-harmony().key+120)%12):-1;
  const suggested=prev<0?[0,3,4,5]:[3,-2,1].map(n=>(prev+n+deg)%deg);
- open('Progression',`${btn('deviceEdit:8','Edit FM-1 Conductor','mint')}<div class="row">${btn('progPlay',progressOn?'Stop sequence':'Play with transport',progressOn?'on':'mint')}${btn('lead','Voice lead')}${btn('preset','Save')}</div>
+ open('Progression',`${btn('deviceEdit:8','Edit FM-1 Conductor','mint')}<div class="row">${btn('progPlay',progressOn?'Stop sequence':'Play with transport',progressOn?'on':'mint')}${btn('lead','Voice lead')}${btn('saveProgression','Save preset')}</div>
  <small>${direct()?'Direct COND · four notes max, fifth omitted first':s.target?'FM-1 · T'+target():'App · '+label(slot())} · Drag a chord to move it</small>
  <div class="strip chords">${s.chords.map((x,i)=>`<button data-index="${i}" class="${i===progIndex?'on':''}" style="min-width:${72+Math.min(x.bars,8)*10}px">${esc(x.label)}<small>${x.bars} bar${x.bars===1?'':'s'}</small></button>`).join('')}</div>
- ${c?`<div class="panel"><div class="row">${btn('progPrev','←')}${btn('progOct:-12','− Oct')}${btn('progOct:12','+ Oct')}${btn('progNext','→')}${btn('progDel','×')}</div>
+ ${c?`<div class="panel"><div class="row">${btn('progPrev','← Move left','grow',progIndex===0?'disabled':'')}${btn('progNext','Move right →','grow',progIndex===s.chords.length-1?'disabled':'')}</div>
+ <div class="row">${btn('progOct:-12','− Oct')}${btn('progOct:12','+ Oct')}${btn('progDel','Delete chord')}</div>
  ${range('chordBars','Bars · drag',c.bars,1,16)}
  ${field('Bass',choose('bassNote',nums(12,96,L.noteName),c.root))}
  <div class="row wrap">${c.notes.map((n,j)=>choose('tone.'+j,nums(1,127,L.noteName),n)).join('')}</div>
@@ -2478,10 +2495,10 @@ function showMine(){
   const pads=s.pads.flatMap((p,i)=>p.take===t.id?[label(i)]:[]).join(' ');
   const info=[pads,t.folder,t.bpm&&Math.round(t.bpm)+' BPM',t.pitched&&names[t.root%12]].filter(Boolean).join(' · ');
   return `<div class="row panel">
-   ${btn('packMark:'+t.id,markedTakes.has(t.id)?'✓':'+',markedTakes.has(t.id)?'mint':'')}
+   ${btn('packMark:'+t.id,markedTakes.has(t.id)?'✓ Selected':'Select',markedTakes.has(t.id)?'mint':'')}
    ${btn('auditionMine:'+t.id,'▶','orange')}
    ${btn('smart:'+t.id,esc(t.name)+'<small>'+esc(info)+'</small>','grow ell')}
-   ${btn('place:'+t.id,'→ '+target,'orange',target==='Full'?'disabled':'')}</div>`
+   ${btn('place:'+t.id,target==='Full'?'Full':'Add to '+target,'orange',target==='Full'?'disabled':'')}</div>`
  }).join('')||'<p>No matching takes in this project.</p>'
 }
 function auditionClip(t,tempo){
@@ -2668,7 +2685,7 @@ async function studioAction(a,b,c,i,el){
   case 'addLane':if(s.lanes.length<64){laneIndex=s.lanes.length;s.lanes.push({track:1,cc:93,bars:4,on:false,values:model.curve('Linear',64,0,127)});change()}break;
   case 'draw':lane().values=model.curve(shape,lane().bars*16,low,high,grid);change();break;
   case 'removeLane':if(!confirm('Delete this automation lane?'))break;s.lanes.splice(laneIndex,1);laneIndex=0;change();break;
-  case 'latch':fxLatch=fxLatch?null:{name:effects[fx],x:.5,y:.8};post('fx',fxLatch||{});tell(fxLatch?fxLatch.name+' latched':'Dry');break;
+  case 'latch':fxLatch=fxLatch?null:{name:effects[fx],x:.5,y:.8};post('fx',fxLatch||{});render();tell(fxLatch?fxLatch.name+' latched':'Dry');break;
   case 'macros':stopMacros();macros();break;
   case 'newMacro':if(s.macros.length<32){macroIndex=s.macros.length;s.macros.push({name:'Macro '+(macroIndex+1),mode:'Hold',fx:1,bars:4,scene:0,moves:[]});change();macros()}break;
   case 'delMacro':s.macros.splice(macroIndex,1);macroIndex=0;change();macros();break;
@@ -2691,7 +2708,7 @@ async function studioAction(a,b,c,i,el){
   case 'addTone':case 'delTone':if(a==='delTone'){if(ch.notes.length>1)ch.notes.pop()}else if(ch.notes.length<8)ch.notes.push(Math.min(127,ch.notes.at(-1)+3));ch.label=ch.notes.map(L.noteName).join(' ');save();progression();break;
   case 'hearChord':{stopProgression();playVoicing(ch);const off=progressOff;setTimeout(()=>{if(off===progressOff)quietProgression()},850);break}
   case 'lead':s.chords=model.lead(s.chords);save();progression();break;
-  case 'preset':{const name=prompt('Preset name');if(name&&s.presets.length<64)s.presets.push({name,chords:structuredClone(s.chords)});save();progression();break}
+  case 'saveProgression':{const name=prompt('Preset name');if(name&&s.presets.length<64)s.presets.push({name,chords:structuredClone(s.chords)});save();progression();break}
   case 'loadProg':stopProgression();s.chords=structuredClone(s.presets[i].chords);progIndex=0;save();progression();break;
   case 'mine':mine();break;
   case 'browsePacks':await browsePacks();break;

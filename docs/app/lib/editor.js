@@ -173,7 +173,7 @@ export function projectEditor({root,link,s,kit,esc,nums,list,choose,change,trans
   return row(b[2]+' / 64 parts',button('loop',b[3]?'Loop':'Once',b[3]?'on':''),button('importSong','From app'),button('copySong','To app'))+
    list(b[2],i=>{
     const j=4+3*i,r=b[j+2]&3;
-    return '<div class="panel stack">'+row('<b>'+(i+1)+'</b>',pick('part:'+j,scenes(),b[j]),pick('bars:'+(j+1),nums(1,64,v=>v+' bars'),b[j+1]),button('up:'+j,'↑'),button('del:'+j,'×'))+
+    return '<div class="panel stack">'+row('<b>'+(i+1)+'</b>',pick('part:'+j,scenes(),b[j]),pick('bars:'+(j+1),nums(1,64,v=>v+' bars'),b[j+1]),button('up:'+j,'↑ Up'),button('del:'+j,'Delete'))+
      row(pick('rise:'+(j+2),['No rise','Rise 1 bar','Rise 2 bars','Rise 4 bars'].map((v,k)=>[k,v]),r),
       pick('tail:'+(j+2),(r?['Cut','Tail 1 beat','Tail 1 bar','Tail 2 bars']:['No cut','Cut 1 beat','Cut 2 beats','Cut 1 bar']).map((v,k)=>[k,v]),b[j+2]>>2))+'</div>'
    })+(b[2]<64?button('add','+ Add scene'):'')+'<small>App transfer copies scene numbers and bars only. Check scene assignments separately.</small>'

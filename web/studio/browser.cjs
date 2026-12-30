@@ -17,7 +17,7 @@ const server=http.createServer((req,res)=>{
  p.on('request',req=>{if(/\/samples\/[^/]+\.wav$/.test(req.url()))sampleRequests++});
  p.on('pageerror',e=>{errors.push(e.message);console.log('JS error',e.message)});
  p.on('console',m=>{if(m.type()==='error')console.log('error',m.text().slice(0,200))});
- p.on('dialog',d=>d.accept());
+ p.on('dialog',d=>d.accept(d.message()==='Preset name'?'Test chords':undefined));
  const click=a=>p.locator('[data-do="'+a+'"]').first().click(),shot=n=>process.env.SCREENSHOTS&&p.screenshot({path:'DerivedData/web-'+n+'.png'});
  const wait=ms=>p.waitForTimeout(ms);
  const fn=fs.readFileSync('web/tests/fake-fm1.mjs','utf8').replace(/import .*;/,'').replaceAll('export ','');
@@ -47,6 +47,16 @@ const server=http.createServer((req,res)=>{
   window.input=a.inputs.get('i3');window.sent=[];const o=a.outputs.get('o3'),send=o.send.bind(o);o.send=d=>{window.sent.push(d);if(d[1]!==80&&d[0]===240)send(d)};
  },fn);
  await shot('play');
+ if(!live){
+  await click('progression');
+  await click('addChord:0');
+  await click('saveProgression');
+  await p.getByRole('button',{name:'Test chords'}).waitFor();
+  await click('progDel');
+  await click('loadProg:0');
+  assert.equal(await p.locator('.chords [data-index]').count(),1);
+  await click('close');
+ }
  // Simulate an iPhone web view that returns zero CSS safe-area insets.
  await p.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone'}));
  for(const [width,height] of [[375,812],[390,844],[430,932]]){
